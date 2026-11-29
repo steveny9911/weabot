@@ -5,10 +5,12 @@ import { openDatabase } from "../db/database.ts";
 import { createGachaPityQueries } from "../db/gacha_pity.ts";
 import { createGachaService, type SixStar } from "./gacha.ts";
 
-// Failed draws are logged; keep that out of the test output.
+// Pulls and failed draws are logged; keep that out of the test output.
 let logged: ReturnType<typeof spyOn>;
+let info: ReturnType<typeof spyOn>;
 beforeEach(() => {
   logged = spyOn(console, "error").mockImplementation(() => {});
+  info = spyOn(console, "log").mockImplementation(() => {});
 });
 afterEach(() => {
   setSystemTime();
@@ -40,6 +42,11 @@ test("pull returns the image with alt text naming every operator", async () => {
   expect(calls).toStrictEqual([
     { cacheDir: "/cache", format: "webp", startPity: 0, guaranteeFiveStar: true },
   ]);
+  // The line's layout differs between a terminal and Docker, so check what it says, not how.
+  expect(info).toHaveBeenCalledTimes(1);
+  const line = String(info.mock.calls[0]![0]);
+  for (const part of ["Drew a pull", "u1", "char_103_angel"]) expect(line).toContain(part);
+});
 });
 
 test("alt text is cut to Discord's 1024 characters", async () => {

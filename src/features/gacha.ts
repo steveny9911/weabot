@@ -139,6 +139,12 @@ export function createGachaService(deps: GachaDependencies): GachaService {
       const sixStars = pulls
         .filter((p) => p.rarity === 6 && !seen.has(p.id) && seen.add(p.id))
         .map(({ id, name, nameEn }) => ({ id, name, nameEn }));
+      log.info("gacha", "Drew a pull", {
+        userId,
+        startPity: saved ?? 0,
+        finalPity,
+        sixStars: sixStars.map((s) => s.id),
+      });
       return { ok: true, image: new Uint8Array(image), altText, sixStars };
     } catch (error) {
       log.error("gacha", "Failed to render the pull", { error });
