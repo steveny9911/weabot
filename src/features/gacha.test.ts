@@ -47,7 +47,6 @@ test("pull returns the image with alt text naming every operator", async () => {
   const line = String(info.mock.calls[0]![0]);
   for (const part of ["Drew a pull", "u1", "char_103_angel"]) expect(line).toContain(part);
 });
-});
 
 test("alt text is cut to Discord's 1024 characters", async () => {
   const long = [{ id: "char_x", name: "名".repeat(1100), nameEn: "Name", rarity: 4 }];
