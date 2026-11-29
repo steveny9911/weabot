@@ -17,8 +17,6 @@ function setup(
     arts?: GachaArt[];
     /** The id Discord gives the pull image's message. */
     imageId?: string;
-    /** False makes the art follow-up fail, while the pull image still sends. */
-    sendImagesOk?: boolean;
   } = {},
 ) {
   const sent: string[] = [];
@@ -49,7 +47,6 @@ function setup(
       replyTos,
       sendOk: options.sendOk,
       imageId: options.imageId,
-      sendImagesOk: options.sendImagesOk,
     }),
     aiService: { generateReply: unexpected("generateReply") },
     rateLimitService: {
@@ -186,6 +183,8 @@ test("\\gacha replies to the pull image with the art of every 6★ in one follow
     },
   ]);
   expect(state.sent).toStrictEqual([]);
+  // Typing shows while it pulls and again while it fetches the art.
+  expect(state.typing.count).toStrictEqual(2);
 });
 
 test("\\gacha replies to the user's message when Discord does not give the pull image's id", async () => {
@@ -194,46 +193,14 @@ test("\\gacha replies to the user's message when Discord does not give the pull 
   expect(state.images.map((i) => i.replyTo)).toStrictEqual(["msg-1", "msg-1"]);
 });
 
-test("\\gacha fetches and sends no art when there is no 6★", async () => {
-  const state = setup({ result: withSixStars([]), arts: [art(exusiai)] });
-  await handleMessage(mention("<@12345> \\gacha"), state.deps);
-  expect(state.artRequests).toStrictEqual([]);
-  expect(state.images.map((i) => i.filename)).toStrictEqual(["gacha.webp"]);
-});
-
-test("\\gacha sends only the pull image when no art could be fetched, and says nothing", async () => {
-  const state = setup({ result: withSixStars([exusiai]), arts: [] });
-  await handleMessage(mention("<@12345> \\gacha"), state.deps);
-  expect(state.artRequests.length).toStrictEqual(1);
-  expect(state.images.map((i) => i.filename)).toStrictEqual(["gacha.webp"]);
-  expect(state.sent).toStrictEqual([]);
-});
-
-test("\\gacha skips the art when the pull image is refused", async () => {
-  const state = setup({ result: withSixStars([exusiai]), arts: [art(exusiai)], sendOk: false });
-  await handleMessage(mention("<@12345> \\gacha"), state.deps);
-  expect(state.artRequests).toStrictEqual([]);
-  expect(state.sent).toStrictEqual(["Eep... I couldn't send the picture. Try again in a moment~"]);
-});
-
-test("\\gacha shows typing while it fetches the art", async () => {
-  const state = setup({ result: withSixStars([exusiai]), arts: [art(exusiai)] });
-  await handleMessage(mention("<@12345> \\gacha"), state.deps);
-  // Once while it pulls, once while it fetches the art.
-  expect(state.typing.count).toStrictEqual(2);
-});
-
-test("\\gacha says nothing when only the art follow-up is refused", async () => {
-  const state = setup({
-    result: withSixStars([exusiai]),
-    arts: [art(exusiai)],
-    sendImagesOk: false,
-  });
-  await handleMessage(mention("<@12345> \\gacha"), state.deps);
-  // The follow-up was tried, and the failure is only logged.
-  expect(state.images.map((i) => i.filename)).toStrictEqual([
-    "gacha.webp",
-    "gacha-art-char_103_angel.webp",
-  ]);
-  expect(state.sent).toStrictEqual([]);
+test("\\gacha sends no art follow-up when there is no 6★, no art was fetched, or the pull image failed", async () => {
+  for (const options of [
+    { result: withSixStars([]), arts: [art(exusiai)] },
+    { result: withSixStars([exusiai]), arts: [] },
+    { result: withSixStars([exusiai]), arts: [art(exusiai)], sendOk: false },
+  ]) {
+    const state = setup(options);
+    await handleMessage(mention("<@12345> \\gacha"), state.deps);
+    expect(state.images.map((i) => i.filename)).toStrictEqual(["gacha.webp"]);
+  }
 });

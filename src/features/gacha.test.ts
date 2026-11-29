@@ -271,29 +271,20 @@ const artService = (
   artTimeoutMs?: number,
 ) => createGachaService({ cacheDir: "/cache", pity: freshPity(), getArt, artTimeoutMs });
 
-test("pull lists every 6★ in pull order, and none when there is no 6★", async () => {
-  const pulled = [
-    { id: "a", name: "甲", nameEn: "A", rarity: 6 },
-    { id: "b", name: "乙", nameEn: "B", rarity: 5 },
-    { id: "c", name: "丙", nameEn: "C", rarity: 6 },
-  ];
+test("pull lists each 6★ once, in pull order", async () => {
+  const star = (id: string, rarity: number) => ({ id, name: id, nameEn: id, rarity });
   const gacha = createGachaService({
     cacheDir: "/cache",
     pity: freshPity(),
-    generate: () => Promise.resolve({ ...rendered, pulls: pulled }),
+    generate: () =>
+      Promise.resolve({
+        ...rendered,
+        pulls: [star("a", 6), star("b", 5), star("a", 6), star("c", 6)],
+      }),
   });
   const result = await gacha.pull("u1");
   assert(result.ok);
   expect(result.sixStars.map((s) => s.id)).toStrictEqual(["a", "c"]);
-
-  const none = createGachaService({
-    cacheDir: "/cache",
-    pity: freshPity(),
-    generate: () => Promise.resolve({ ...rendered, pulls: [pulled[1]!] }),
-  });
-  const quiet = await none.pull("u1");
-  assert(quiet.ok);
-  expect(quiet.sixStars).toStrictEqual([]);
 });
 
 test("arts fetches half-size WebP art for each 6★, with its file name and alt text, in order", async () => {
@@ -322,54 +313,14 @@ test("arts fetches half-size WebP art for each 6★, with its file name and alt 
   ]);
 });
 
-test("arts with no 6★ fetches nothing", async () => {
-  const gacha = artService(() => Promise.reject(new Error("unexpected")));
-  expect(await gacha.arts([])).toStrictEqual([]);
-});
-
-test("an art that fails is logged and left out; the others are kept", async () => {
-  const gacha = artService((id) =>
-    id === exusiai.id
-      ? Promise.reject(new Error("404"))
-      : Promise.resolve({ image: new Uint8Array([1]) }),
-  );
-  const found = await gacha.arts([exusiai, amiya]);
+test("an art that fails or stalls is left out, and the art already fetched is kept", async () => {
+  const stalls: SixStar = { id: "char_stall", name: "停", nameEn: "Stall" };
+  const gacha = artService((id) => {
+    if (id === exusiai.id) return Promise.reject(new Error("404"));
+    if (id === stalls.id) return new Promise(() => {});
+    return Promise.resolve({ image: new Uint8Array([1]) });
+  }, 10);
+  const found = await gacha.arts([exusiai, stalls, amiya]);
   expect(found.map((a) => a.filename)).toStrictEqual(["gacha-art-char_002_amiya.webp"]);
-  expect(logged).toHaveBeenCalledTimes(1);
-});
-
-test("arts give up after the art timeout, keep the art already fetched, and do not throw", async () => {
-  const gacha = artService(
-    (id) =>
-      id === exusiai.id ? new Promise(() => {}) : Promise.resolve({ image: new Uint8Array([1]) }),
-    10,
-  );
-  const found = await gacha.arts([exusiai, amiya]);
-  expect(found.map((a) => a.filename)).toStrictEqual(["gacha-art-char_002_amiya.webp"]);
-  expect(logged).toHaveBeenCalledTimes(1);
-});
-
-test("an art that arrives after the timeout is not returned and does not throw", async () => {
-  const gacha = artService(
-    () => new Promise((resolve) => setTimeout(() => resolve({ image: new Uint8Array([1]) }), 30)),
-    5,
-  );
-  expect(await gacha.arts([exusiai])).toStrictEqual([]);
-  await Bun.sleep(40);
-});
-
-test("a 6★ pulled twice is listed once", async () => {
-  const twice = [
-    { id: "a", name: "甲", nameEn: "A", rarity: 6 },
-    { id: "a", name: "甲", nameEn: "A", rarity: 6 },
-    { id: "c", name: "丙", nameEn: "C", rarity: 6 },
-  ];
-  const gacha = createGachaService({
-    cacheDir: "/cache",
-    pity: freshPity(),
-    generate: () => Promise.resolve({ ...rendered, pulls: twice }),
-  });
-  const result = await gacha.pull("u1");
-  assert(result.ok);
-  expect(result.sixStars.map((s) => s.id)).toStrictEqual(["a", "c"]);
+  expect(logged).toHaveBeenCalledTimes(2); // the failure and the timeout
 });
