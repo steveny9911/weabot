@@ -5,6 +5,15 @@ import { log } from "../app/log.ts";
 /** The name every pull image is posted under, which is also how a pull is recognised in chat history. */
 export const GACHA_FILENAME = "gacha.webp";
 
+/** The name a 6★ operator's full art is posted under. */
+export const gachaArtFilename = (operatorId: string) => `gacha-art-${operatorId}.webp`;
+
+/** Whether a file name is one of the gacha images Haru posts, so chat history can describe it by its alt text. */
+export const isGachaFilename = (filename: unknown) =>
+  typeof filename === "string" &&
+  (filename === GACHA_FILENAME ||
+    (filename.startsWith("gacha-art-") && filename.endsWith(".webp")));
+
 export type GachaResult =
   | { ok: true; image: Uint8Array<ArrayBuffer>; altText: string }
   | { ok: false; reason: "cooldown"; retryInMs: number }

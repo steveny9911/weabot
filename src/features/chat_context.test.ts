@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { collectImageUrls } from "../ai/context_images.ts";
+import { gachaArtFilename } from "./gacha.ts";
 import {
   mapDiscordMessage,
   toAiContextMessage,
@@ -80,6 +81,20 @@ test("a pull with no alt text, a user's gacha.webp, and a bot's other image are 
   const art = mapDiscordMessage({ author: bot, attachments: [other] });
   expect(art.imageUrls).toStrictEqual(["https://cdn.example.com/art.png"]);
   expect(art.content).toStrictEqual("");
+});
+
+test("a bot's 6★ art is described by its alt text, but a user's file of that name is sent", () => {
+  const art = {
+    filename: gachaArtFilename("char_103_angel"),
+    content_type: "image/webp",
+    url: "https://cdn.example.com/art.webp",
+    description: "6★ 能天使 (Exusiai)",
+  };
+  const bot = mapDiscordMessage({ author: { id: "haru", bot: true }, attachments: [art] });
+  expect(bot.imageUrls).toStrictEqual([]);
+  expect(bot.content).toStrictEqual("[image: 6★ 能天使 (Exusiai)]");
+  const user = mapDiscordMessage({ author: { id: "u1" }, attachments: [art] });
+  expect(user.imageUrls).toStrictEqual(["https://cdn.example.com/art.webp"]);
 });
 
 test("a replied-to pull is described by its alt text too", () => {

@@ -1,5 +1,5 @@
 import { isHttpUrl } from "../ai/context_images.ts";
-import { GACHA_FILENAME } from "./gacha.ts";
+import { isGachaFilename } from "./gacha.ts";
 
 export interface DiscordMessageReference {
   id: string;
@@ -51,9 +51,9 @@ function attachmentLooksLikeImage(attachment: Record<string, unknown>): boolean 
   return IMAGE_FILE_EXT_RE.test(new URL(url).pathname);
 }
 
-/** A pull's alt text on one line, so it cannot pose as a message of its own; undefined if it has none. */
+/** A pull's (or a 6★'s art) alt text on one line, so it cannot pose as a message of its own; undefined if it has none. */
 function gachaAltText(attachment: Record<string, unknown>): string | undefined {
-  if (attachment["filename"] !== GACHA_FILENAME) return undefined;
+  if (!isGachaFilename(attachment["filename"])) return undefined;
   const description = attachment["description"];
   return typeof description === "string"
     ? description.replace(/\s+/g, " ").trim() || undefined
