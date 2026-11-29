@@ -30,6 +30,14 @@ export interface PollAnswerVoters {
   voters: PollVoter[];
 }
 
+/** One image to attach to a message. `altText` is its description. */
+export interface ImageUpload {
+  bytes: Uint8Array<ArrayBuffer>;
+  filename: string;
+  contentType: string;
+  altText?: string;
+}
+
 /** `id` is the message a send created, when Discord said. */
 export type SendResult = { ok: true; id?: string } | { ok: false; error: string };
 
@@ -53,16 +61,10 @@ export interface DiscordClient {
   /** Shows "Haru is typing…" for about 10 s, or until Haru posts. Best effort: never throws. */
   sendTyping(channelId: string): Promise<void>;
 
-  /** Replies to a message with one image attached; `altText` is its description. */
-  sendImage(
+  /** Replies to a message with up to 10 images in one message, each with its own `altText`. */
+  sendImages(
     channelId: string,
-    image: {
-      bytes: Uint8Array<ArrayBuffer>;
-      filename: string;
-      contentType: string;
-      altText?: string;
-      replyToMessageId: string;
-    },
+    upload: { images: ImageUpload[]; replyToMessageId: string },
   ): Promise<SendResult>;
 
   /** Times a member out for `seconds`; needs Timeout Members. */
@@ -174,7 +176,7 @@ export function createDiscordClient(token: string): DiscordClient {
       }
     },
 
-    sendImage: (channelId, { bytes, filename, contentType, altText, replyToMessageId }) =>
+    sendImages: (channelId, { images, replyToMessageId }) =>
       write("upload", () => {
         const form = new FormData();
         form.append(
@@ -182,10 +184,16 @@ export function createDiscordClient(token: string): DiscordClient {
           JSON.stringify({
             // The reply pings the author, as a normal Discord reply does.
             message_reference: { message_id: replyToMessageId, fail_if_not_exists: false },
-            attachments: [{ id: 0, filename, ...(altText ? { description: altText } : {}) }],
+            attachments: images.map(({ filename, altText }, id) => ({
+              id,
+              filename,
+              ...(altText ? { description: altText } : {}),
+            })),
           }),
         );
-        form.append("files[0]", new Blob([bytes], { type: contentType }), filename);
+        images.forEach(({ bytes, filename, contentType }, id) => {
+          form.append(`files[${id}]`, new Blob([bytes], { type: contentType }), filename);
+        });
         // No Content-Type here: fetch adds the multipart one, with its boundary.
         return fetchWithRetry(
           `${API_BASE}/channels/${encodeURIComponent(channelId)}/messages`,

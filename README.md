@@ -243,6 +243,11 @@ pull in a row without one, as in the game. A failed or timed-out pull does not c
 `gacha.timeout_seconds` (default 30) is how long a render may take. Renders run one at a time;
 `gacha.queue_size` (default 8) is how many pulls may wait or draw at once, and more are refused.
 
+When a pull has one or more 6★ operators, Haru follows up with a reply to the pull image holding
+each one's full-body art (half size, WebP, with alt text). The art is fetched after the pull image
+is sent, within 15 seconds; if it cannot be fetched or sent, the pull stands and the follow-up is
+skipped. Cached art can add up to about 1 GB if every operator is eventually pulled.
+
 ### RNG
 
 `\rng` gives each user one random number a day. It has `rng.digits` digits (default 6) and never

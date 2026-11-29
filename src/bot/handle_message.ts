@@ -6,7 +6,12 @@ import type { DiscordActionService } from "../features/discord_actions/service.t
 import type { RateLimitService } from "../services/rate_limit.ts";
 import type { LandmineService } from "../features/landmine.ts";
 import type { ReportPeriod } from "../features/landmine_report.ts";
-import { GACHA_FILENAME, type GachaResult, type GachaService } from "../features/gacha.ts";
+import {
+  GACHA_FILENAME,
+  type GachaResult,
+  type GachaService,
+  type SixStar,
+} from "../features/gacha.ts";
 import { formatNumber, revealFrames, type RngService } from "../features/rng.ts";
 import type { LinkOpenService } from "../net/link_open.ts";
 import { extractTweetId, formatTweetNotes, type TweetService } from "../net/tweet.ts";
@@ -227,16 +232,38 @@ async function gacha(deps: BotDependencies, message: IncomingMessage): Promise<v
     return void (await say(gachaRefusal(result)));
   }
 
-  const sent = await discord.sendImage(channelId, {
+  const pullImage = {
     bytes: result.image,
     filename: GACHA_FILENAME,
     contentType: "image/webp",
     altText: result.altText,
-    replyToMessageId: id,
-  });
+  };
+  const sent = await discord.sendImages(channelId, { images: [pullImage], replyToMessageId: id });
   if (!sent.ok) {
-    await say("Eep... I couldn't send the picture. Try again in a moment~");
+    return void (await say("Eep... I couldn't send the picture. Try again in a moment~"));
   }
+  // The pull is done and its pity saved; a missing follow-up costs the user nothing.
+  if (result.sixStars.length > 0) {
+    await sendSixStarArt(discord, gachaService, channelId, result.sixStars, sent.id ?? id);
+  }
+}
+
+/** Replies to the pull image with every 6★'s full art in one message; skips it if none could be fetched or sent. */
+async function sendSixStarArt(
+  discord: DiscordClient,
+  gachaService: GachaService,
+  channelId: string,
+  sixStars: SixStar[],
+  replyToMessageId: string,
+): Promise<void> {
+  const images = await withTyping(
+    () => discord.sendTyping(channelId),
+    () => gachaService.arts(sixStars),
+  );
+  if (images.length === 0) return;
+
+  const sent = await discord.sendImages(channelId, { images, replyToMessageId });
+  if (!sent.ok) log.error("gacha", "Could not send the 6★ art", { channelId, error: sent.error });
 }
 
 /** Replies to \\rng with the user's number for the day; a new one is revealed a digit at a time. */
