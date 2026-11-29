@@ -25,8 +25,9 @@ function setup(
   const gachaService: GachaService = {
     pull(userId) {
       pulls.push(userId);
-      return Promise.resolve(options.result ?? { ok: true, image, altText: "alt" });
+      return Promise.resolve(options.result ?? { ok: true, image, altText: "alt", sixStars: [] });
     },
+    arts: unexpected("arts"),
   };
   const deps: BotDependencies = {
     // AI is off: \gacha must not need it.

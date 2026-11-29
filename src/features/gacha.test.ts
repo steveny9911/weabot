@@ -3,7 +3,7 @@ import { setSystemTime } from "bun:test";
 import { assert } from "../../tests/support/assert.ts";
 import { openDatabase } from "../db/database.ts";
 import { createGachaPityQueries } from "../db/gacha_pity.ts";
-import { createGachaService } from "./gacha.ts";
+import { createGachaService, type SixStar } from "./gacha.ts";
 
 // Failed draws are logged; keep that out of the test output.
 let logged: ReturnType<typeof spyOn>;
@@ -16,8 +16,8 @@ afterEach(() => {
 });
 
 const pulls = [
-  { name: "克洛丝", nameEn: "Kroos", rarity: 3 },
-  { name: "能天使", nameEn: "Exusiai", rarity: 6 },
+  { id: "char_121_lava", name: "克洛丝", nameEn: "Kroos", rarity: 3 },
+  { id: "char_103_angel", name: "能天使", nameEn: "Exusiai", rarity: 6 },
 ];
 const rendered = { image: new Uint8Array([9]), pulls, finalPity: 5 };
 
@@ -35,6 +35,7 @@ test("pull returns the image with alt text naming every operator", async () => {
     ok: true,
     image: new Uint8Array([9]),
     altText: "5 pulls since last 6★: 3★ 克洛丝 (Kroos), 6★ 能天使 (Exusiai)",
+    sixStars: [{ id: "char_103_angel", name: "能天使", nameEn: "Exusiai" }],
   });
   expect(calls).toStrictEqual([
     { cacheDir: "/cache", format: "webp", startPity: 0, guaranteeFiveStar: true },
@@ -42,7 +43,7 @@ test("pull returns the image with alt text naming every operator", async () => {
 });
 
 test("alt text is cut to Discord's 1024 characters", async () => {
-  const long = [{ name: "名".repeat(1100), nameEn: "Name", rarity: 4 }];
+  const long = [{ id: "char_x", name: "名".repeat(1100), nameEn: "Name", rarity: 4 }];
   const gacha = createGachaService({
     cacheDir: "/cache",
     pity: freshPity(),
@@ -259,4 +260,84 @@ test("a user's second queued pull starts from the pity the first one left", asyn
   const second = gacha.pull("u1");
   expect((await Promise.all([first, second])).every((r) => r.ok)).toStrictEqual(true);
   expect(starts).toStrictEqual([0, 10]);
+});
+
+const exusiai: SixStar = { id: "char_103_angel", name: "能天使", nameEn: "Exusiai" };
+const amiya: SixStar = { id: "char_002_amiya", name: "阿米娅", nameEn: "Amiya" };
+
+/** A service whose art comes from `getArt`; the render is never used. */
+const artService = (
+  getArt: Parameters<typeof createGachaService>[0]["getArt"],
+  artTimeoutMs?: number,
+) => createGachaService({ cacheDir: "/cache", pity: freshPity(), getArt, artTimeoutMs });
+
+test("pull lists every 6★ in pull order, and none when there is no 6★", async () => {
+  const pulled = [
+    { id: "a", name: "甲", nameEn: "A", rarity: 6 },
+    { id: "b", name: "乙", nameEn: "B", rarity: 5 },
+    { id: "c", name: "丙", nameEn: "C", rarity: 6 },
+  ];
+  const gacha = createGachaService({
+    cacheDir: "/cache",
+    pity: freshPity(),
+    generate: () => Promise.resolve({ ...rendered, pulls: pulled }),
+  });
+  const result = await gacha.pull("u1");
+  assert(result.ok);
+  expect(result.sixStars.map((s) => s.id)).toStrictEqual(["a", "c"]);
+
+  const none = createGachaService({
+    cacheDir: "/cache",
+    pity: freshPity(),
+    generate: () => Promise.resolve({ ...rendered, pulls: [pulled[1]!] }),
+  });
+  const quiet = await none.pull("u1");
+  assert(quiet.ok);
+  expect(quiet.sixStars).toStrictEqual([]);
+});
+
+test("arts fetches half-size WebP art for each 6★, with its file name and alt text, in order", async () => {
+  const calls: unknown[] = [];
+  const gacha = artService((id, options) => {
+    calls.push([id, options]);
+    return Promise.resolve({ image: new Uint8Array([id.length]) });
+  });
+  expect(await gacha.arts([exusiai, amiya])).toStrictEqual([
+    {
+      bytes: new Uint8Array([14]),
+      filename: "gacha-art-char_103_angel.webp",
+      altText: "6★ 能天使 (Exusiai)",
+    },
+    {
+      bytes: new Uint8Array([14]),
+      filename: "gacha-art-char_002_amiya.webp",
+      altText: "6★ 阿米娅 (Amiya)",
+    },
+  ]);
+  expect(calls).toStrictEqual([
+    ["char_103_angel", { cacheDir: "/cache", format: "webp", size: "half" }],
+    ["char_002_amiya", { cacheDir: "/cache", format: "webp", size: "half" }],
+  ]);
+});
+
+test("arts with no 6★ fetches nothing", async () => {
+  const gacha = artService(() => Promise.reject(new Error("unexpected")));
+  expect(await gacha.arts([])).toStrictEqual([]);
+});
+
+test("an art that fails is logged and left out; the others are kept", async () => {
+  const gacha = artService((id) =>
+    id === exusiai.id
+      ? Promise.reject(new Error("404"))
+      : Promise.resolve({ image: new Uint8Array([1]) }),
+  );
+  const found = await gacha.arts([exusiai, amiya]);
+  expect(found.map((a) => a.filename)).toStrictEqual(["gacha-art-char_002_amiya.webp"]);
+  expect(logged).toHaveBeenCalledTimes(1);
+});
+
+test("arts give up after the art timeout and return nothing, without throwing", async () => {
+  const gacha = artService(() => new Promise(() => {}), 10);
+  expect(await gacha.arts([exusiai])).toStrictEqual([]);
+  expect(logged).toHaveBeenCalledTimes(1);
 });

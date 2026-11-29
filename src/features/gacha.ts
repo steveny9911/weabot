@@ -14,8 +14,22 @@ export const isGachaFilename = (filename: unknown) =>
   (filename === GACHA_FILENAME ||
     (filename.startsWith("gacha-art-") && filename.endsWith(".webp")));
 
+/** A 6★ operator from a pull; its full art can be fetched with `arts`. */
+export interface SixStar {
+  id: string;
+  name: string;
+  nameEn: string;
+}
+
+/** A 6★ operator's full art, ready to post. */
+export interface GachaArt {
+  bytes: Uint8Array<ArrayBuffer>;
+  filename: string;
+  altText: string;
+}
+
 export type GachaResult =
-  | { ok: true; image: Uint8Array<ArrayBuffer>; altText: string }
+  | { ok: true; image: Uint8Array<ArrayBuffer>; altText: string; sixStars: SixStar[] }
   | { ok: false; reason: "cooldown"; retryInMs: number }
   /** `busy`: too many pulls are already waiting. */
   | { ok: false; reason: "busy" | "failed" };
@@ -23,6 +37,11 @@ export type GachaResult =
 export interface GachaService {
   /** Draws a ten-pull. Draws queue up and run one at a time, across all users. Never throws. */
   pull(userId: string): Promise<GachaResult>;
+  /**
+   * The full art of the given 6★s, in the same order. An operator whose art cannot be fetched in
+   * time is logged and left out, so this never throws and never returns more than it was given.
+   */
+  arts(sixStars: SixStar[]): Promise<GachaArt[]>;
 }
 
 /** The generator's `generateTenPullImage`, as far as this service uses it. */
@@ -33,9 +52,15 @@ type GenerateTenPull = (options: {
   guaranteeFiveStar: boolean;
 }) => Promise<{
   image: Uint8Array;
-  pulls: Array<{ name: string; nameEn: string; rarity: number }>;
+  pulls: Array<{ id: string; name: string; nameEn: string; rarity: number }>;
   finalPity: number;
 }>;
+
+/** The generator's `getOperatorArt`, as far as this service uses it. */
+type GetOperatorArt = (
+  id: string,
+  options: { cacheDir: string; format: "webp"; size: "half" },
+) => Promise<{ image: Uint8Array }>;
 
 export interface GachaDependencies {
   /** Where the generator caches the game art it downloads. */
@@ -43,10 +68,13 @@ export interface GachaDependencies {
   /** Each user's pity, kept between pulls. */
   pity: GachaPityQueries;
   generate?: GenerateTenPull;
+  getArt?: GetOperatorArt;
   /** How long a user waits between pulls. */
   cooldownMs?: number;
   /** How long a render may take before it is given up on. */
   renderTimeoutMs?: number;
+  /** How long fetching the art of a pull's 6★s may take, all together. */
+  artTimeoutMs?: number;
   /** How many pulls may wait or draw at once; more are refused as busy. */
   queueSize?: number;
 }
@@ -55,13 +83,18 @@ export interface GachaDependencies {
 const generateWithLibrary: GenerateTenPull = async (options) =>
   (await import("arknights-gacha-result-generator")).generateTenPullImage(options);
 
+const getArtWithLibrary: GetOperatorArt = async (id, options) =>
+  (await import("arknights-gacha-result-generator")).getOperatorArt(id, options);
+
 export function createGachaService(deps: GachaDependencies): GachaService {
   const {
     cacheDir,
     pity,
     generate = generateWithLibrary,
+    getArt = getArtWithLibrary,
     cooldownMs = 10_000,
     renderTimeoutMs = 30_000,
+    artTimeoutMs = 15_000,
     queueSize = 8,
   } = deps;
   const readyAt = new Map<string, number>();
@@ -92,7 +125,10 @@ export function createGachaService(deps: GachaDependencies): GachaService {
       const names = pulls.map((p) => `${p.rarity}★ ${p.name} (${p.nameEn})`).join(", ");
       // Discord's alt text limit is 1024 characters.
       const altText = `${finalPity} pulls since last 6★: ${names}`.slice(0, 1024);
-      return { ok: true, image: new Uint8Array(image), altText };
+      const sixStars = pulls
+        .filter((p) => p.rarity === 6)
+        .map(({ id, name, nameEn }) => ({ id, name, nameEn }));
+      return { ok: true, image: new Uint8Array(image), altText, sixStars };
     } catch (error) {
       log.error("gacha", "Failed to render the pull", { error });
       // A failed draw costs the user nothing, unless a newer pull has set a cooldown since.
@@ -104,7 +140,38 @@ export function createGachaService(deps: GachaDependencies): GachaService {
     }
   }
 
+  /** One operator's art, or undefined (and a log line) if it could not be fetched. */
+  async function fetchArt(star: SixStar): Promise<GachaArt | undefined> {
+    try {
+      const { image } = await getArt(star.id, { cacheDir, format: "webp", size: "half" });
+      return {
+        bytes: new Uint8Array(image),
+        filename: gachaArtFilename(star.id),
+        altText: `6★ ${star.name} (${star.nameEn})`,
+      };
+    } catch (error) {
+      log.error("gacha", "Failed to fetch the art", { operatorId: star.id, error });
+      return undefined;
+    }
+  }
+
   return {
+    async arts(sixStars) {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const timeout = new Promise<Array<GachaArt | undefined>>((resolve) => {
+        timer = setTimeout(() => {
+          log.error("gacha", "Fetching the art timed out", {
+            operatorIds: sixStars.map((s) => s.id),
+          });
+          resolve([]);
+        }, artTimeoutMs);
+      });
+      // One limit for all the art. Fetches that outlive it are left to finish into the cache.
+      const found = await Promise.race([Promise.all(sixStars.map(fetchArt)), timeout]);
+      clearTimeout(timer);
+      return found.filter((art): art is GachaArt => art !== undefined);
+    },
+
     pull(userId) {
       const wait = (readyAt.get(userId) ?? 0) - Date.now();
       if (wait > 0)
