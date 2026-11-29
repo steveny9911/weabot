@@ -38,7 +38,7 @@ export interface GachaService {
   pull(userId: string): Promise<GachaResult>;
   /**
    * The full art of the given 6★s, in the same order. An operator whose art cannot be fetched in
-   * time is logged and left out, and the art that did arrive is still returned. Never throws.
+   * time is logged and left out, and the rest are still returned. Never throws.
    */
   arts(sixStars: SixStar[]): Promise<GachaArt[]>;
 }
@@ -72,7 +72,7 @@ export interface GachaDependencies {
   cooldownMs?: number;
   /** How long a render may take before it is given up on. */
   renderTimeoutMs?: number;
-  /** How long fetching the art of a pull's 6★s may take, all together. */
+  /** How long fetching one operator's art may take. */
   artTimeoutMs?: number;
   /** How many pulls may wait or draw at once; more are refused as busy. */
   queueSize?: number;
@@ -84,6 +84,19 @@ const generateWithLibrary: GenerateTenPull = async (options) =>
 
 const getArtWithLibrary: GetOperatorArt = async (id, options) =>
   (await import("arknights-gacha-result-generator")).getOperatorArt(id, options);
+
+/** Rejects if `work` takes longer than `ms`. Work that outlives the limit is left to finish; its result is dropped. */
+async function withTimeout<T>(work: Promise<T>, ms: number, message: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(message)), ms);
+  });
+  try {
+    return await Promise.race([work, timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 export function createGachaService(deps: GachaDependencies): GachaService {
   const {
@@ -101,37 +114,31 @@ export function createGachaService(deps: GachaDependencies): GachaService {
   let queue: Promise<unknown> = Promise.resolve();
 
   async function draw(userId: string, cooldownEnd: number): Promise<GachaResult> {
-    let timer: ReturnType<typeof setTimeout> | undefined;
     try {
-      // A render that outlives the timeout is left to finish; the queue does not wait for it.
-      const timeout = new Promise<never>((_, reject) => {
-        timer = setTimeout(() => reject(new Error("render timed out")), renderTimeoutMs);
-      });
       // Read here, not in pull(): draws run one at a time, so a user's second queued pull sees the
       // pity their first one left. No saved pity means a first pull, which gets the 5-star guarantee.
       const saved = pity.get(userId);
-      const { image, pulls, finalPity } = await Promise.race([
+      // A render that outlives the timeout is left to finish; the queue does not wait for it.
+      const { image, pulls, finalPity } = await withTimeout(
         generate({
           cacheDir,
           format: "webp",
           startPity: saved ?? 0,
           guaranteeFiveStar: saved === null,
         }),
-        timeout,
-      ]);
+        renderTimeoutMs,
+        "render timed out",
+      );
       // Only a draw that finished in time gets here, so a failure or a late render leaves pity alone.
       pity.save(userId, finalPity);
       const names = pulls.map((p) => `${p.rarity}★ ${p.name} (${p.nameEn})`).join(", ");
       // Discord's alt text limit is 1024 characters.
       const altText = `${finalPity} pulls since last 6★: ${names}`.slice(0, 1024);
       // The same operator can be pulled twice; their art is only sent once.
-      const sixStars = [
-        ...new Map(
-          pulls
-            .filter((p) => p.rarity === 6)
-            .map(({ id, name, nameEn }) => [id, { id, name, nameEn }] as const),
-        ).values(),
-      ];
+      const seen = new Set<string>();
+      const sixStars = pulls
+        .filter((p) => p.rarity === 6 && !seen.has(p.id) && seen.add(p.id))
+        .map(({ id, name, nameEn }) => ({ id, name, nameEn }));
       return { ok: true, image: new Uint8Array(image), altText, sixStars };
     } catch (error) {
       log.error("gacha", "Failed to render the pull", { error });
@@ -139,7 +146,6 @@ export function createGachaService(deps: GachaDependencies): GachaService {
       if (readyAt.get(userId) === cooldownEnd) readyAt.delete(userId);
       return { ok: false, reason: "failed" };
     } finally {
-      clearTimeout(timer);
       waiting--;
     }
   }
@@ -147,7 +153,12 @@ export function createGachaService(deps: GachaDependencies): GachaService {
   /** One operator's art, or undefined (and a log line) if it could not be fetched. */
   async function fetchArt(star: SixStar): Promise<GachaArt | undefined> {
     try {
-      const { image } = await getArt(star.id, { cacheDir, format: "webp", size: "half" });
+      // A fetch that outlives the limit is left to finish into the cache for the next pull.
+      const { image } = await withTimeout(
+        getArt(star.id, { cacheDir, format: "webp", size: "half" }),
+        artTimeoutMs,
+        "art timed out",
+      );
       return {
         bytes: new Uint8Array(image),
         filename: gachaArtFilename(star.id),
@@ -162,26 +173,8 @@ export function createGachaService(deps: GachaDependencies): GachaService {
 
   return {
     async arts(sixStars) {
-      // Each art lands in its own slot as it arrives, so a timeout keeps the ones already in hand.
-      const found: Array<GachaArt | undefined> = [];
-      let timer: ReturnType<typeof setTimeout> | undefined;
-      const timeout = new Promise<void>((resolve) => {
-        timer = setTimeout(() => {
-          log.error("gacha", "Fetching the art timed out", {
-            operatorIds: sixStars.map((s) => s.id),
-          });
-          resolve();
-        }, artTimeoutMs);
-      });
-      const fetched = Promise.all(
-        sixStars.map(async (star, i) => {
-          found[i] = await fetchArt(star);
-        }),
-      );
-      // Fetches that outlive the limit are left to finish into the cache.
-      await Promise.race([fetched, timeout]);
-      clearTimeout(timer);
-      return found.filter((art): art is GachaArt => art !== undefined);
+      const arts = await Promise.all(sixStars.map(fetchArt));
+      return arts.filter((art): art is GachaArt => art !== undefined);
     },
 
     pull(userId) {

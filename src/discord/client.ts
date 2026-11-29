@@ -61,12 +61,6 @@ export interface DiscordClient {
   /** Shows "Haru is typing…" for about 10 s, or until Haru posts. Best effort: never throws. */
   sendTyping(channelId: string): Promise<void>;
 
-  /** Replies to a message with one image attached; `altText` is its description. */
-  sendImage(
-    channelId: string,
-    image: ImageUpload & { replyToMessageId: string },
-  ): Promise<SendResult>;
-
   /** Replies to a message with up to 10 images in one message, each with its own `altText`. */
   sendImages(
     channelId: string,
@@ -122,38 +116,6 @@ export function createDiscordClient(token: string): DiscordClient {
       log.error("discord", `Discord ${label} failed`, { error: thrown });
     }
     return { ok: false, error };
-  }
-
-  /** Posts the images as one reply. Discord takes at most 10 files per message. */
-  function uploadImages(
-    channelId: string,
-    images: ImageUpload[],
-    replyToMessageId: string,
-  ): Promise<SendResult> {
-    return write("upload", () => {
-      const form = new FormData();
-      form.append(
-        "payload_json",
-        JSON.stringify({
-          // The reply pings the author, as a normal Discord reply does.
-          message_reference: { message_id: replyToMessageId, fail_if_not_exists: false },
-          attachments: images.map(({ filename, altText }, id) => ({
-            id,
-            filename,
-            ...(altText ? { description: altText } : {}),
-          })),
-        }),
-      );
-      images.forEach(({ bytes, filename, contentType }, id) => {
-        form.append(`files[${id}]`, new Blob([bytes], { type: contentType }), filename);
-      });
-      // No Content-Type here: fetch adds the multipart one, with its boundary.
-      return fetchWithRetry(
-        `${API_BASE}/channels/${encodeURIComponent(channelId)}/messages`,
-        { method: "POST", headers: { Authorization: headers.Authorization! }, body: form },
-        { timeoutMs: 60_000 },
-      );
-    });
   }
 
   return {
@@ -214,11 +176,31 @@ export function createDiscordClient(token: string): DiscordClient {
       }
     },
 
-    sendImage: (channelId, { replyToMessageId, ...image }) =>
-      uploadImages(channelId, [image], replyToMessageId),
-
     sendImages: (channelId, { images, replyToMessageId }) =>
-      uploadImages(channelId, images, replyToMessageId),
+      write("upload", () => {
+        const form = new FormData();
+        form.append(
+          "payload_json",
+          JSON.stringify({
+            // The reply pings the author, as a normal Discord reply does.
+            message_reference: { message_id: replyToMessageId, fail_if_not_exists: false },
+            attachments: images.map(({ filename, altText }, id) => ({
+              id,
+              filename,
+              ...(altText ? { description: altText } : {}),
+            })),
+          }),
+        );
+        images.forEach(({ bytes, filename, contentType }, id) => {
+          form.append(`files[${id}]`, new Blob([bytes], { type: contentType }), filename);
+        });
+        // No Content-Type here: fetch adds the multipart one, with its boundary.
+        return fetchWithRetry(
+          `${API_BASE}/channels/${encodeURIComponent(channelId)}/messages`,
+          { method: "POST", headers: { Authorization: headers.Authorization! }, body: form },
+          { timeoutMs: 60_000 },
+        );
+      }),
 
     timeoutMember: (guildId, userId, seconds, reason) =>
       write("timeout", () =>

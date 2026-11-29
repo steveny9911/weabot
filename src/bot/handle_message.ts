@@ -232,13 +232,13 @@ async function gacha(deps: BotDependencies, message: IncomingMessage): Promise<v
     return void (await say(gachaRefusal(result)));
   }
 
-  const sent = await discord.sendImage(channelId, {
+  const pullImage = {
     bytes: result.image,
     filename: GACHA_FILENAME,
     contentType: "image/webp",
     altText: result.altText,
-    replyToMessageId: id,
-  });
+  };
+  const sent = await discord.sendImages(channelId, { images: [pullImage], replyToMessageId: id });
   if (!sent.ok) {
     return void (await say("Eep... I couldn't send the picture. Try again in a moment~"));
   }

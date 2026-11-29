@@ -20,7 +20,7 @@ export function fakeDiscord(
     sendOk?: boolean;
     /** The id every text send reports; none if unset, as when Discord does not say. */
     messageId?: string;
-    /** The id a single-image send reports; none if unset. */
+    /** The id an image send reports; none if unset. */
     imageId?: string;
     /** Every edit the bot makes is pushed here. */
     edits?: Array<{ messageId: string; content: string }>;
@@ -49,20 +49,15 @@ export function fakeDiscord(
       if (options.typing) options.typing.count += 1;
       return Promise.resolve();
     },
-    sendImage(channelId, image) {
-      const { filename, altText, replyToMessageId: replyTo } = image;
-      options.images?.push({ channelId, filename, altText, replyTo });
+    sendImages(channelId, { images, replyToMessageId: replyTo }) {
+      for (const { filename, altText } of images) {
+        options.images?.push({ channelId, filename, altText, replyTo });
+      }
       return Promise.resolve(
         options.sendOk === false
           ? { ok: false, error: "500" }
           : { ok: true, ...(options.imageId ? { id: options.imageId } : {}) },
       );
-    },
-    sendImages(channelId, { images, replyToMessageId: replyTo }) {
-      for (const { filename, altText } of images) {
-        options.images?.push({ channelId, filename, altText, replyTo });
-      }
-      return Promise.resolve(options.sendOk === false ? { ok: false, error: "500" } : { ok: true });
     },
     postMessage(channelId, payload) {
       if (!options.posts) return unexpected("postMessage")();

@@ -118,7 +118,6 @@ async function withAutonomousJob(
             editMessage: () => Promise.reject(new Error("unexpected editMessage")),
             sendTyping: () => Promise.reject(new Error("unexpected sendTyping")),
             timeoutMember: () => Promise.reject(new Error("unexpected timeoutMember")),
-            sendImage: () => Promise.reject(new Error("unexpected sendImage")),
             sendImages: () => Promise.reject(new Error("unexpected sendImages")),
             postMessage(_channel, payload) {
               assert("content" in payload);
