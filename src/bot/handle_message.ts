@@ -6,7 +6,12 @@ import type { DiscordActionService } from "../features/discord_actions/service.t
 import type { RateLimitService } from "../services/rate_limit.ts";
 import type { LandmineService } from "../features/landmine.ts";
 import type { ReportPeriod } from "../features/landmine_report.ts";
-import { GACHA_FILENAME, type GachaResult, type GachaService } from "../features/gacha.ts";
+import {
+  GACHA_FILENAME,
+  type GachaResult,
+  type GachaService,
+  type SixStar,
+} from "../features/gacha.ts";
 import { formatNumber, revealFrames, type RngService } from "../features/rng.ts";
 import type { LinkOpenService } from "../net/link_open.ts";
 import { extractTweetId, formatTweetNotes, type TweetService } from "../net/tweet.ts";
@@ -235,8 +240,36 @@ async function gacha(deps: BotDependencies, message: IncomingMessage): Promise<v
     replyToMessageId: id,
   });
   if (!sent.ok) {
-    await say("Eep... I couldn't send the picture. Try again in a moment~");
+    return void (await say("Eep... I couldn't send the picture. Try again in a moment~"));
   }
+  // The pull is done and its pity saved; a missing follow-up costs the user nothing.
+  if (result.sixStars.length > 0) {
+    await sendSixStarArt(deps, channelId, result.sixStars, sent.id ?? id);
+  }
+}
+
+/** Replies to the pull image with every 6★'s full art in one message; skips it if none could be fetched or sent. */
+async function sendSixStarArt(
+  deps: BotDependencies,
+  channelId: string,
+  sixStars: SixStar[],
+  replyToMessageId: string,
+): Promise<void> {
+  const { discord, gachaService } = deps;
+  const arts = await withTyping(
+    () => discord.sendTyping(channelId),
+    () => gachaService!.arts(sixStars),
+  );
+  if (arts.length === 0) return;
+
+  const images = arts.map(({ bytes, filename, altText }) => ({
+    bytes,
+    filename,
+    contentType: "image/webp",
+    altText,
+  }));
+  const sent = await discord.sendImages(channelId, { images, replyToMessageId });
+  if (!sent.ok) log.error("gacha", "Could not send the 6★ art", { channelId, error: sent.error });
 }
 
 /** Replies to \\rng with the user's number for the day; a new one is revealed a digit at a time. */

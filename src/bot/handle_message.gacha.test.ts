@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { handleMessage, type BotDependencies } from "./handle_message.ts";
 import { isGachaCommand } from "./commands.ts";
-import type { GachaResult, GachaService } from "../features/gacha.ts";
+import type { GachaArt, GachaResult, GachaService, SixStar } from "../features/gacha.ts";
 import { testConfig, type ConfigOverrides } from "../../tests/support/config.ts";
 import { fakeDiscord } from "../../tests/support/discord.ts";
 
@@ -13,12 +13,17 @@ function setup(
     result?: GachaResult;
     sendOk?: boolean;
     withService?: boolean;
+    /** What `arts` returns. */
+    arts?: GachaArt[];
+    /** The id Discord gives the pull image's message. */
+    imageId?: string;
   } = {},
 ) {
   const sent: string[] = [];
   const images: Array<{ channelId: string; filename: string; altText?: string; replyTo: string }> =
     [];
   const pulls: string[] = [];
+  const artRequests: SixStar[][] = [];
   const typing = { count: 0 };
   const replyTos: Array<string | undefined> = [];
   const unexpected = (name: string) => () => Promise.reject(new Error(`unexpected ${name}`));
@@ -27,12 +32,22 @@ function setup(
       pulls.push(userId);
       return Promise.resolve(options.result ?? { ok: true, image, altText: "alt", sixStars: [] });
     },
-    arts: unexpected("arts"),
+    arts(sixStars) {
+      artRequests.push(sixStars);
+      return Promise.resolve(options.arts ?? []);
+    },
   };
   const deps: BotDependencies = {
     // AI is off: \gacha must not need it.
     config: testConfig({ aiEnabled: false }, options.config ?? {}),
-    discord: fakeDiscord({ sent, images, typing, replyTos, sendOk: options.sendOk }),
+    discord: fakeDiscord({
+      sent,
+      images,
+      typing,
+      replyTos,
+      sendOk: options.sendOk,
+      imageId: options.imageId,
+    }),
     aiService: { generateReply: unexpected("generateReply") },
     rateLimitService: {
       admitRequest: unexpected("admitRequest"),
@@ -47,7 +62,7 @@ function setup(
     },
     ...(options.withService === false ? {} : { gachaService }),
   };
-  return { deps, sent, images, pulls, typing, replyTos };
+  return { deps, sent, images, pulls, typing, replyTos, artRequests };
 }
 
 function mention(content: string, channelId = "chan-1"): Record<string, unknown> {
@@ -127,4 +142,72 @@ test("\\gacha without a mention is ignored", async () => {
   await handleMessage({ ...mention("\\gacha"), mentions: [] }, state.deps);
   expect(state.pulls).toStrictEqual([]);
   expect(state.sent).toStrictEqual([]);
+});
+
+const exusiai: SixStar = { id: "char_103_angel", name: "能天使", nameEn: "Exusiai" };
+const art = (star: SixStar): GachaArt => ({
+  bytes: new Uint8Array([7]),
+  filename: `gacha-art-${star.id}.webp`,
+  altText: `6★ ${star.name} (${star.nameEn})`,
+});
+const withSixStars = (sixStars: SixStar[]): GachaResult => ({
+  ok: true,
+  image,
+  altText: "alt",
+  sixStars,
+});
+
+test("\\gacha replies to the pull image with the art of every 6★ in one follow-up", async () => {
+  const amiya: SixStar = { id: "char_002_amiya", name: "阿米娅", nameEn: "Amiya" };
+  const state = setup({
+    result: withSixStars([exusiai, amiya]),
+    arts: [art(exusiai), art(amiya)],
+    imageId: "pull-msg",
+  });
+  await handleMessage(mention("<@12345> \\gacha"), state.deps);
+  expect(state.artRequests).toStrictEqual([[exusiai, amiya]]);
+  expect(state.images).toStrictEqual([
+    { channelId: "chan-1", filename: "gacha.webp", altText: "alt", replyTo: "msg-1" },
+    {
+      channelId: "chan-1",
+      filename: "gacha-art-char_103_angel.webp",
+      altText: "6★ 能天使 (Exusiai)",
+      replyTo: "pull-msg",
+    },
+    {
+      channelId: "chan-1",
+      filename: "gacha-art-char_002_amiya.webp",
+      altText: "6★ 阿米娅 (Amiya)",
+      replyTo: "pull-msg",
+    },
+  ]);
+  expect(state.sent).toStrictEqual([]);
+});
+
+test("\\gacha replies to the user's message when Discord does not give the pull image's id", async () => {
+  const state = setup({ result: withSixStars([exusiai]), arts: [art(exusiai)] });
+  await handleMessage(mention("<@12345> \\gacha"), state.deps);
+  expect(state.images.map((i) => i.replyTo)).toStrictEqual(["msg-1", "msg-1"]);
+});
+
+test("\\gacha fetches and sends no art when there is no 6★", async () => {
+  const state = setup({ result: withSixStars([]), arts: [art(exusiai)] });
+  await handleMessage(mention("<@12345> \\gacha"), state.deps);
+  expect(state.artRequests).toStrictEqual([]);
+  expect(state.images.map((i) => i.filename)).toStrictEqual(["gacha.webp"]);
+});
+
+test("\\gacha sends only the pull image when no art could be fetched, and says nothing", async () => {
+  const state = setup({ result: withSixStars([exusiai]), arts: [] });
+  await handleMessage(mention("<@12345> \\gacha"), state.deps);
+  expect(state.artRequests.length).toStrictEqual(1);
+  expect(state.images.map((i) => i.filename)).toStrictEqual(["gacha.webp"]);
+  expect(state.sent).toStrictEqual([]);
+});
+
+test("\\gacha skips the art when the pull image is refused", async () => {
+  const state = setup({ result: withSixStars([exusiai]), arts: [art(exusiai)], sendOk: false });
+  await handleMessage(mention("<@12345> \\gacha"), state.deps);
+  expect(state.artRequests).toStrictEqual([]);
+  expect(state.sent).toStrictEqual(["Eep... I couldn't send the picture. Try again in a moment~"]);
 });
