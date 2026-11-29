@@ -19,7 +19,7 @@ const pulls = [
   { name: "克洛丝", nameEn: "Kroos", rarity: 3 },
   { name: "能天使", nameEn: "Exusiai", rarity: 6 },
 ];
-const rendered = { image: new Uint8Array([9]), pulls, result: { finalPity: 5 } };
+const rendered = { image: new Uint8Array([9]), pulls, finalPity: 5 };
 
 /** Real pity storage, in a database of its own. */
 const freshPity = () => createGachaPityQueries(openDatabase(":memory:"));
@@ -47,7 +47,7 @@ test("alt text is cut to Discord's 1024 characters", async () => {
     cacheDir: "/cache",
     pity: freshPity(),
     generate: () =>
-      Promise.resolve({ image: new Uint8Array(), pulls: long, result: { finalPity: 0 } }),
+      Promise.resolve({ image: new Uint8Array(), pulls: long, finalPity: 0 }),
   });
   const result = await gacha.pull("u1");
   assert(result.ok);
@@ -162,7 +162,7 @@ test("pity carries from one pull to the next, and only the first pull has the 5-
     pity,
     generate: (options) => (
       calls.push(options),
-      Promise.resolve({ ...rendered, result: { finalPity } })
+      Promise.resolve({ ...rendered, finalPity })
     ),
   });
   await gacha.pull("u1");
@@ -255,7 +255,7 @@ test("a user's second queued pull starts from the pity the first one left", asyn
     generate: async (options) => {
       starts.push(options.startPity);
       await Bun.sleep(20);
-      return { ...rendered, result: { finalPity: options.startPity + 10 } };
+      return { ...rendered, finalPity: options.startPity + 10 };
     },
   });
   const first = gacha.pull("u1");

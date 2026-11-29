@@ -25,7 +25,7 @@ type GenerateTenPull = (options: {
 }) => Promise<{
   image: Uint8Array;
   pulls: Array<{ name: string; nameEn: string; rarity: number }>;
-  result: { finalPity: number };
+  finalPity: number;
 }>;
 
 export interface GachaDependencies {
@@ -69,7 +69,7 @@ export function createGachaService(deps: GachaDependencies): GachaService {
       // Read here, not in pull(): draws run one at a time, so a user's second queued pull sees the
       // pity their first one left. No saved pity means a first pull, which gets the 5-star guarantee.
       const saved = pity.get(userId);
-      const { image, pulls, result } = await Promise.race([
+      const { image, pulls, finalPity } = await Promise.race([
         generate({
           cacheDir,
           format: "webp",
@@ -79,10 +79,10 @@ export function createGachaService(deps: GachaDependencies): GachaService {
         timeout,
       ]);
       // Only a draw that finished in time gets here, so a failure or a late render leaves pity alone.
-      pity.save(userId, result.finalPity);
+      pity.save(userId, finalPity);
       const names = pulls.map((p) => `${p.rarity}★ ${p.name} (${p.nameEn})`).join(", ");
       // Discord's alt text limit is 1024 characters.
-      const altText = `${result.finalPity} pulls since last 6★: ${names}`.slice(0, 1024);
+      const altText = `${finalPity} pulls since last 6★: ${names}`.slice(0, 1024);
       return { ok: true, image: new Uint8Array(image), altText };
     } catch (error) {
       log.error("gacha", "Failed to render the pull", { error });
