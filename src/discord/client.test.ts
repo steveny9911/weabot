@@ -501,6 +501,44 @@ test("sendImage reports a refusal and omits an empty description", async () => {
   }
 });
 
+test("sendImages uploads each image as its own attachment, with its own description", async () => {
+  const fetchMock = mockFetch(async (_url, init) => {
+    assert(init?.body instanceof FormData);
+    expect(JSON.parse(init.body.get("payload_json") as string)).toStrictEqual({
+      message_reference: { message_id: "msg-1", fail_if_not_exists: false },
+      attachments: [
+        { id: 0, filename: "a.webp", description: "first" },
+        { id: 1, filename: "b.webp" },
+      ],
+    });
+    const [a, b] = [init.body.get("files[0]") as File, init.body.get("files[1]") as File];
+    expect([a.name, a.type, [...new Uint8Array(await a.arrayBuffer())]]).toStrictEqual([
+      "a.webp",
+      "image/webp",
+      [1],
+    ]);
+    expect([b.name, [...new Uint8Array(await b.arrayBuffer())]]).toStrictEqual(["b.webp", [2]]);
+    return Response.json({ id: "sent" });
+  });
+  try {
+    const result = await createDiscordClient("token").sendImages("chan", {
+      images: [
+        {
+          bytes: new Uint8Array([1]),
+          filename: "a.webp",
+          contentType: "image/webp",
+          altText: "first",
+        },
+        { bytes: new Uint8Array([2]), filename: "b.webp", contentType: "image/webp" },
+      ],
+      replyToMessageId: "msg-1",
+    });
+    expect(result).toStrictEqual({ ok: true, id: "sent" });
+  } finally {
+    fetchMock.restore();
+  }
+});
+
 test("sendTyping posts to the typing endpoint and never throws", async () => {
   const urls: string[] = [];
   let fail = false;

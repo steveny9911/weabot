@@ -52,6 +52,7 @@ export function fakeDiscord(
       options.images?.push({ channelId, filename, altText, replyTo });
       return Promise.resolve(options.sendOk === false ? { ok: false, error: "500" } : { ok: true });
     },
+    sendImages: unexpected("sendImages"),
     postMessage(channelId, payload) {
       if (!options.posts) return unexpected("postMessage")();
       options.posts.push({ channelId, payload });
