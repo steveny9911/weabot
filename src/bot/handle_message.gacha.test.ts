@@ -17,6 +17,8 @@ function setup(
     arts?: GachaArt[];
     /** The id Discord gives the pull image's message. */
     imageId?: string;
+    /** False makes the art follow-up fail, while the pull image still sends. */
+    sendImagesOk?: boolean;
   } = {},
 ) {
   const sent: string[] = [];
@@ -47,6 +49,7 @@ function setup(
       replyTos,
       sendOk: options.sendOk,
       imageId: options.imageId,
+      sendImagesOk: options.sendImagesOk,
     }),
     aiService: { generateReply: unexpected("generateReply") },
     rateLimitService: {
@@ -148,6 +151,7 @@ const exusiai: SixStar = { id: "char_103_angel", name: "能天使", nameEn: "Exu
 const art = (star: SixStar): GachaArt => ({
   bytes: new Uint8Array([7]),
   filename: `gacha-art-${star.id}.webp`,
+  contentType: "image/webp",
   altText: `6★ ${star.name} (${star.nameEn})`,
 });
 const withSixStars = (sixStars: SixStar[]): GachaResult => ({
@@ -210,4 +214,26 @@ test("\\gacha skips the art when the pull image is refused", async () => {
   await handleMessage(mention("<@12345> \\gacha"), state.deps);
   expect(state.artRequests).toStrictEqual([]);
   expect(state.sent).toStrictEqual(["Eep... I couldn't send the picture. Try again in a moment~"]);
+});
+
+test("\\gacha shows typing while it fetches the art", async () => {
+  const state = setup({ result: withSixStars([exusiai]), arts: [art(exusiai)] });
+  await handleMessage(mention("<@12345> \\gacha"), state.deps);
+  // Once while it pulls, once while it fetches the art.
+  expect(state.typing.count).toStrictEqual(2);
+});
+
+test("\\gacha says nothing when only the art follow-up is refused", async () => {
+  const state = setup({
+    result: withSixStars([exusiai]),
+    arts: [art(exusiai)],
+    sendImagesOk: false,
+  });
+  await handleMessage(mention("<@12345> \\gacha"), state.deps);
+  // The follow-up was tried, and the failure is only logged.
+  expect(state.images.map((i) => i.filename)).toStrictEqual([
+    "gacha.webp",
+    "gacha-art-char_103_angel.webp",
+  ]);
+  expect(state.sent).toStrictEqual([]);
 });

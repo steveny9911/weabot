@@ -20,6 +20,8 @@ export function fakeDiscord(
     sendOk?: boolean;
     /** The id every text send reports; none if unset, as when Discord does not say. */
     messageId?: string;
+    /** False makes every multi-image send fail, while single-image sends still work. */
+    sendImagesOk?: boolean;
     /** The id a single-image send reports; none if unset. */
     imageId?: string;
     /** Every edit the bot makes is pushed here. */
@@ -62,7 +64,8 @@ export function fakeDiscord(
       for (const { filename, altText } of images) {
         options.images?.push({ channelId, filename, altText, replyTo });
       }
-      return Promise.resolve(options.sendOk === false ? { ok: false, error: "500" } : { ok: true });
+      const ok = options.sendOk !== false && options.sendImagesOk !== false;
+      return Promise.resolve(ok ? { ok: true } : { ok: false, error: "500" });
     },
     postMessage(channelId, payload) {
       if (!options.posts) return unexpected("postMessage")();

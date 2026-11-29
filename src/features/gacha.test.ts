@@ -306,11 +306,13 @@ test("arts fetches half-size WebP art for each 6★, with its file name and alt 
     {
       bytes: new Uint8Array([14]),
       filename: "gacha-art-char_103_angel.webp",
+      contentType: "image/webp",
       altText: "6★ 能天使 (Exusiai)",
     },
     {
       bytes: new Uint8Array([14]),
       filename: "gacha-art-char_002_amiya.webp",
+      contentType: "image/webp",
       altText: "6★ 阿米娅 (Amiya)",
     },
   ]);
@@ -336,8 +338,38 @@ test("an art that fails is logged and left out; the others are kept", async () =
   expect(logged).toHaveBeenCalledTimes(1);
 });
 
-test("arts give up after the art timeout and return nothing, without throwing", async () => {
-  const gacha = artService(() => new Promise(() => {}), 10);
-  expect(await gacha.arts([exusiai])).toStrictEqual([]);
+test("arts give up after the art timeout, keep the art already fetched, and do not throw", async () => {
+  const gacha = artService(
+    (id) =>
+      id === exusiai.id ? new Promise(() => {}) : Promise.resolve({ image: new Uint8Array([1]) }),
+    10,
+  );
+  const found = await gacha.arts([exusiai, amiya]);
+  expect(found.map((a) => a.filename)).toStrictEqual(["gacha-art-char_002_amiya.webp"]);
   expect(logged).toHaveBeenCalledTimes(1);
+});
+
+test("an art that arrives after the timeout is not returned and does not throw", async () => {
+  const gacha = artService(
+    () => new Promise((resolve) => setTimeout(() => resolve({ image: new Uint8Array([1]) }), 30)),
+    5,
+  );
+  expect(await gacha.arts([exusiai])).toStrictEqual([]);
+  await Bun.sleep(40);
+});
+
+test("a 6★ pulled twice is listed once", async () => {
+  const twice = [
+    { id: "a", name: "甲", nameEn: "A", rarity: 6 },
+    { id: "a", name: "甲", nameEn: "A", rarity: 6 },
+    { id: "c", name: "丙", nameEn: "C", rarity: 6 },
+  ];
+  const gacha = createGachaService({
+    cacheDir: "/cache",
+    pity: freshPity(),
+    generate: () => Promise.resolve({ ...rendered, pulls: twice }),
+  });
+  const result = await gacha.pull("u1");
+  assert(result.ok);
+  expect(result.sixStars.map((s) => s.id)).toStrictEqual(["a", "c"]);
 });
