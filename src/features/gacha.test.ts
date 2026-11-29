@@ -46,8 +46,7 @@ test("alt text is cut to Discord's 1024 characters", async () => {
   const gacha = createGachaService({
     cacheDir: "/cache",
     pity: freshPity(),
-    generate: () =>
-      Promise.resolve({ image: new Uint8Array(), pulls: long, finalPity: 0 }),
+    generate: () => Promise.resolve({ image: new Uint8Array(), pulls: long, finalPity: 0 }),
   });
   const result = await gacha.pull("u1");
   assert(result.ok);
@@ -160,10 +159,7 @@ test("pity carries from one pull to the next, and only the first pull has the 5-
   const gacha = createGachaService({
     cacheDir: "/cache",
     pity,
-    generate: (options) => (
-      calls.push(options),
-      Promise.resolve({ ...rendered, finalPity })
-    ),
+    generate: (options) => (calls.push(options), Promise.resolve({ ...rendered, finalPity })),
   });
   await gacha.pull("u1");
   expect(pity.get("u1")).toStrictEqual(10);
