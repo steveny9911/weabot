@@ -70,6 +70,8 @@ export interface AppConfig {
     queueSize: number;
     /** Whether a 6★'s art is sent as a link Discord previews, not as an uploaded image. */
     artLinks: boolean;
+    /** Whether the reply also shows what each 6★ says when pulled, with a link to the audio. */
+    voiceLines: boolean;
   };
   /** The \rng command. */
   rng: FeatureConfig & {
@@ -163,6 +165,7 @@ export interface ConfigFile {
     timeout_seconds?: number;
     queue_size?: number;
     art_links?: boolean;
+    voice_lines?: boolean;
   };
   rng?: ReactiveFeatureFile & { digits?: number; digit_delay_seconds?: number };
   discord_actions?: ReactiveFeatureFile & { guild_ids?: string[] };
@@ -316,6 +319,7 @@ export function loadConfig(file: ConfigFile = fileConfig): AppConfig {
       timeoutSeconds: positive("gacha.timeout_seconds", gacha?.timeout_seconds, 30),
       queueSize: positive("gacha.queue_size", gacha?.queue_size, 8),
       artLinks: gacha?.art_links ?? true,
+      voiceLines: gacha?.voice_lines ?? true,
     },
     rng: {
       ...reactiveFeature("rng", rng),

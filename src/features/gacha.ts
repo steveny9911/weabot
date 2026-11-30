@@ -17,7 +17,7 @@ export const isGachaFilename = (filename: unknown) =>
   typeof filename === "string" &&
   (filename === GACHA_FILENAME || (filename.startsWith(ART_PREFIX) && filename.endsWith(".webp")));
 
-/** A 6★ operator from a pull; its full art can be fetched with `arts` or `artLinks`. */
+/** A 6★ operator from a pull; its full art can be fetched with `arts` or `artLinks`, and its line with `voiceLines`. */
 export interface SixStar {
   id: string;
   name: string;
@@ -45,7 +45,26 @@ export interface GachaService {
    * Links to the original art of the given 6★s, in the same order, left out the same way as in
    * `arts`. Nothing is downloaded, and Discord shows each link as an image. Never throws.
    */
-  artLinks(sixStars: SixStar[]): Promise<string[]>;
+  artLinks(sixStars: SixStar[]): Promise<GachaArtLink[]>;
+  /**
+   * The line each of the given 6★s says when pulled (English text where available, with a link to the audio), in the
+   * same order. An operator with no line, or whose lookup fails in time, is logged and left out.
+   * Nothing is downloaded. Never throws.
+   */
+  voiceLines(sixStars: SixStar[]): Promise<GachaVoiceLine[]>;
+}
+
+/** A link to a 6★'s original art. `id` is the operator's id, to match it with its `SixStar`. */
+export interface GachaArtLink {
+  id: string;
+  url: string;
+}
+
+/** What a 6★ says when pulled. `id` is the operator's id, to match it with its `SixStar`. */
+export interface GachaVoiceLine {
+  id: string;
+  text: string;
+  url: string;
 }
 
 /** The generator's `generateTenPullImage`, as far as this service uses it. */
@@ -69,6 +88,12 @@ type GetOperatorArt = (
 /** The generator's `getOperatorArtUrl`, as far as this service uses it. */
 type GetOperatorArtUrl = (id: string, options: { cacheDir: string }) => Promise<{ url: string }>;
 
+/** The generator's `getOperatorVoice`, as far as this service uses it. */
+type GetOperatorVoice = (
+  ids: string[],
+  options: { cacheDir: string },
+) => Promise<Array<{ lines: Array<{ text: string; url: string }> }>>;
+
 export interface GachaDependencies {
   /** Where the generator caches the game art it downloads. */
   cacheDir: string;
@@ -77,6 +102,7 @@ export interface GachaDependencies {
   generate?: GenerateTenPull;
   getArt?: GetOperatorArt;
   getArtUrl?: GetOperatorArtUrl;
+  getVoice?: GetOperatorVoice;
   /** How long a user waits between pulls. */
   cooldownMs?: number;
   /** How long a render may take before it is given up on. */
@@ -96,6 +122,9 @@ const getArtWithLibrary: GetOperatorArt = async (id, options) =>
 
 const getArtUrlWithLibrary: GetOperatorArtUrl = async (id, options) =>
   (await import("arknights-gacha-result-generator")).getOperatorArtUrl(id, options);
+
+const getVoiceWithLibrary: GetOperatorVoice = async (ids, options) =>
+  (await import("arknights-gacha-result-generator")).getOperatorVoice(ids, options);
 
 /** Rejects if `work` takes longer than `ms`. Work that outlives the limit is left to finish; its result is dropped. */
 async function withTimeout<T>(work: Promise<T>, ms: number, message: string): Promise<T> {
@@ -117,6 +146,7 @@ export function createGachaService(deps: GachaDependencies): GachaService {
     generate = generateWithLibrary,
     getArt = getArtWithLibrary,
     getArtUrl = getArtUrlWithLibrary,
+    getVoice = getVoiceWithLibrary,
     cooldownMs = 10_000,
     renderTimeoutMs = 30_000,
     artTimeoutMs = 15_000,
@@ -169,16 +199,20 @@ export function createGachaService(deps: GachaDependencies): GachaService {
     }
   }
 
-  /** `load` for each 6★; one that fails or stalls is logged and left out, and the rest are kept in order. */
+  /**
+   * `load` for each 6★; one that fails, stalls or finds nothing (undefined) is left out, and the rest
+   * are kept in order. A failure is logged as "Failed to fetch the `what`".
+   */
   async function fetchEach<T>(
+    what: string,
     sixStars: SixStar[],
-    load: (star: SixStar) => Promise<T>,
+    load: (star: SixStar) => Promise<T | undefined>,
   ): Promise<Array<Awaited<T>>> {
     // A fetch that outlives the limit is left to finish into the cache for the next pull.
     const found = await Promise.all(
       sixStars.map((star) =>
-        withTimeout(load(star), artTimeoutMs, "art timed out").catch((error: unknown) => {
-          log.error("gacha", "Failed to fetch the art", { operatorId: star.id, error });
+        withTimeout(load(star), artTimeoutMs, `${what} timed out`).catch((error: unknown) => {
+          log.error("gacha", `Failed to fetch the ${what}`, { operatorId: star.id, error });
           return undefined;
         }),
       ),
@@ -188,7 +222,7 @@ export function createGachaService(deps: GachaDependencies): GachaService {
 
   return {
     arts: (sixStars) =>
-      fetchEach(sixStars, async (star) => {
+      fetchEach("art", sixStars, async (star) => {
         const { image } = await getArt(star.id, { cacheDir, format: "webp", size: "half" });
         return {
           bytes: new Uint8Array(image),
@@ -199,7 +233,17 @@ export function createGachaService(deps: GachaDependencies): GachaService {
       }),
 
     artLinks: (sixStars) =>
-      fetchEach(sixStars, async (star) => (await getArtUrl(star.id, { cacheDir })).url),
+      fetchEach("art", sixStars, async (star) => ({
+        id: star.id,
+        url: (await getArtUrl(star.id, { cacheDir })).url,
+      })),
+
+    voiceLines: (sixStars) =>
+      fetchEach("voice line", sixStars, async (star) => {
+        const [{ lines }] = await getVoice([star.id], { cacheDir });
+        const [line] = lines;
+        return line && { id: star.id, text: line.text, url: line.url };
+      }),
 
     pull(userId) {
       const wait = (readyAt.get(userId) ?? 0) - Date.now();

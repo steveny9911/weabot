@@ -343,9 +343,36 @@ test("artLinks asks only for the links, in order, and leaves out one that fails"
         : Promise.resolve({ url: `https://art/${id}.png` });
     },
   });
-  expect(await gacha.artLinks([exusiai, amiya])).toStrictEqual(["https://art/char_002_amiya.png"]);
+  expect(await gacha.artLinks([exusiai, amiya])).toStrictEqual([
+    { id: "char_002_amiya", url: "https://art/char_002_amiya.png" },
+  ]);
   expect(calls).toStrictEqual([
     ["char_103_angel", { cacheDir: "/cache" }],
     ["char_002_amiya", { cacheDir: "/cache" }],
+  ]);
+});
+
+test("voiceLines asks for each operator's line, in order, and leaves out one that is missing or fails", async () => {
+  const calls: unknown[] = [];
+  const kaltsit: SixStar = { id: "char_003_kalts", name: "凯尔希", nameEn: "Kal'tsit" };
+  const gacha = createGachaService({
+    cacheDir: "/cache",
+    pity: freshPity(),
+    getVoice: ([id], options) => {
+      calls.push([id, options]);
+      if (id === exusiai.id) return Promise.reject(new Error("rate limited"));
+      if (id === kaltsit.id) return Promise.resolve([{ lines: [] }]);
+      return Promise.resolve([
+        { lines: [{ text: "Welcome back", url: `https://voice/${id}.mp3` }] },
+      ]);
+    },
+  });
+  expect(await gacha.voiceLines([exusiai, amiya, kaltsit])).toStrictEqual([
+    { id: "char_002_amiya", text: "Welcome back", url: "https://voice/char_002_amiya.mp3" },
+  ]);
+  expect(calls).toStrictEqual([
+    ["char_103_angel", { cacheDir: "/cache" }],
+    ["char_002_amiya", { cacheDir: "/cache" }],
+    ["char_003_kalts", { cacheDir: "/cache" }],
   ]);
 });

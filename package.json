@@ -26,6 +26,6 @@
   },
   "dependencies": {
     "@google/genai": "3.6.1",
-    "arknights-gacha-result-generator": "github:steveny9911/arknights-gacha-result-generator#834e7d033727bad840f41bfe7b219f8de8711519"
+    "arknights-gacha-result-generator": "github:steveny9911/arknights-gacha-result-generator#c5e6a0dfeb3b8373e4c5d56164b19b04a5c5247a"
   }
 }
