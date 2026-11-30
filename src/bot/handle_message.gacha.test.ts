@@ -1,7 +1,14 @@
 import { expect, test } from "bun:test";
 import { handleMessage, type BotDependencies } from "./handle_message.ts";
 import { isGachaCommand } from "./commands.ts";
-import type { GachaArt, GachaResult, GachaService, SixStar } from "../features/gacha.ts";
+import type {
+  GachaArt,
+  GachaArtLink,
+  GachaResult,
+  GachaService,
+  GachaVoiceLine,
+  SixStar,
+} from "../features/gacha.ts";
 import { testConfig, type ConfigOverrides } from "../../tests/support/config.ts";
 import { fakeDiscord } from "../../tests/support/discord.ts";
 
@@ -16,7 +23,9 @@ function setup(
     /** What `arts` returns. */
     arts?: GachaArt[];
     /** What `artLinks` returns. */
-    links?: string[];
+    links?: GachaArtLink[];
+    /** What `voiceLines` returns. */
+    voices?: GachaVoiceLine[];
     /** The id Discord gives the pull image's message. */
     imageId?: string;
   } = {},
@@ -24,6 +33,7 @@ function setup(
   const sent: string[] = [];
   const images: Array<{ channelId: string; filename: string; altText?: string; replyTo: string }> =
     [];
+  const contents: Array<string | undefined> = [];
   const pulls: string[] = [];
   const artRequests: SixStar[][] = [];
   const typing = { count: 0 };
@@ -42,6 +52,9 @@ function setup(
       artRequests.push(sixStars);
       return Promise.resolve(options.links ?? []);
     },
+    voiceLines() {
+      return Promise.resolve(options.voices ?? []);
+    },
   };
   const deps: BotDependencies = {
     // AI is off: \gacha must not need it.
@@ -49,6 +62,7 @@ function setup(
     discord: fakeDiscord({
       sent,
       images,
+      imageContents: contents,
       typing,
       replyTos,
       sendOk: options.sendOk,
@@ -68,7 +82,7 @@ function setup(
     },
     ...(options.withService === false ? {} : { gachaService }),
   };
-  return { deps, sent, images, pulls, typing, replyTos, artRequests };
+  return { deps, sent, images, contents, pulls, typing, replyTos, artRequests };
 }
 
 function mention(content: string, channelId = "chan-1"): Record<string, unknown> {
@@ -169,13 +183,17 @@ test("\\gacha replies to the pull image with the links of every 6★ in one mess
   const amiya: SixStar = { id: "char_002_amiya", name: "阿米娅", nameEn: "Amiya" };
   const state = setup({
     result: withSixStars([exusiai, amiya]),
-    links: ["https://art/1.png", "https://art/2.png"],
+    links: [
+      { id: exusiai.id, url: "https://art/1.png" },
+      { id: amiya.id, url: "https://art/2.png" },
+    ],
+    config: { gacha: { voiceLines: false } },
     imageId: "pull-msg",
   });
   await handleMessage(mention("<@12345> \\gacha"), state.deps);
   expect(state.artRequests).toStrictEqual([[exusiai, amiya]]);
   expect(state.images.map((i) => i.filename)).toStrictEqual(["gacha.webp"]);
-  expect(state.sent).toStrictEqual(["https://art/1.png\nhttps://art/2.png"]);
+  expect(state.sent).toStrictEqual(["https://art/1.png\n\nhttps://art/2.png"]);
   expect(state.replyTos).toStrictEqual(["pull-msg"]);
 });
 
@@ -233,4 +251,65 @@ test("\\gacha sends no art follow-up when there is no 6★, or no art could be f
     expect(noArt.sent).toStrictEqual([]);
     expect(noArt.images.map((i) => i.filename)).toStrictEqual(["gacha.webp"]);
   }
+});
+
+const voice = (star: SixStar, text: string): GachaVoiceLine => ({
+  id: star.id,
+  text,
+  url: `https://voice/${star.id}.mp3`,
+});
+
+test("\\gacha puts each 6★'s name, line, art link and hidden voice link in one message", async () => {
+  const amiya: SixStar = { id: "char_002_amiya", name: "阿米娅", nameEn: "Amiya" };
+  const state = setup({
+    result: withSixStars([exusiai, amiya]),
+    links: [
+      { id: exusiai.id, url: "https://art/1.png" },
+      { id: amiya.id, url: "https://art/2.png" },
+    ],
+    // Amiya has no line.
+    voices: [voice(exusiai, "Hello")],
+  });
+  await handleMessage(mention("<@12345> \\gacha"), state.deps);
+  expect(state.sent).toStrictEqual([
+    '**Exusiai** — "Hello"\nhttps://art/1.png\n[🔊 Voice](<https://voice/char_103_angel.mp3>)\n\nhttps://art/2.png',
+  ]);
+});
+
+test("\\gacha still sends the voice line when the art could not be fetched", async () => {
+  const state = setup({ result: withSixStars([exusiai]), voices: [voice(exusiai, "Hello")] });
+  await handleMessage(mention("<@12345> \\gacha"), state.deps);
+  expect(state.sent).toStrictEqual([
+    '**Exusiai** — "Hello"\n[🔊 Voice](<https://voice/char_103_angel.mp3>)',
+  ]);
+});
+
+test("\\gacha with art_links off uploads the art with the voice line as its text", async () => {
+  const state = setup({
+    result: withSixStars([exusiai]),
+    arts: [art(exusiai)],
+    voices: [voice(exusiai, "Hello")],
+    config: { gacha: { artLinks: false } },
+  });
+  await handleMessage(mention("<@12345> \\gacha"), state.deps);
+  expect(state.images.map((i) => i.filename)).toStrictEqual([
+    "gacha.webp",
+    "gacha-art-char_103_angel.webp",
+  ]);
+  expect(state.contents).toStrictEqual([
+    undefined,
+    '**Exusiai** — "Hello"\n[🔊 Voice](<https://voice/char_103_angel.mp3>)',
+  ]);
+  expect(state.sent).toStrictEqual([]);
+});
+
+test("\\gacha with voice_lines off sends no voice line", async () => {
+  const state = setup({
+    result: withSixStars([exusiai]),
+    links: [{ id: exusiai.id, url: "https://art/1.png" }],
+    voices: [voice(exusiai, "Hello")],
+    config: { gacha: { voiceLines: false } },
+  });
+  await handleMessage(mention("<@12345> \\gacha"), state.deps);
+  expect(state.sent).toStrictEqual(["https://art/1.png"]);
 });

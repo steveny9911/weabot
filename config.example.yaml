@@ -137,6 +137,8 @@ gacha:
   # How a pull's 6★ art is sent. true: a link to the original full-size PNG, which Discord previews,
   # so nothing is uploaded. false: an uploaded half-size WebP (needs Attach Files).
   art_links: true
+  # Whether the reply also shows what each 6★ says when pulled, with a link to the audio.
+  voice_lines: true
 
 # The \rng command: one random number per user per day, shown a digit at a time. It does not use AI.
 # A new day starts at midnight in general.time_zone.

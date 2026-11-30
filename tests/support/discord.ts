@@ -10,6 +10,8 @@ export function fakeDiscord(
     recent?: Array<Record<string, unknown>>;
     /** Every image the bot sends is pushed here. */
     images?: Array<{ channelId: string; filename: string; altText?: string; replyTo: string }>;
+    /** The text sent with each image upload, in send order. */
+    imageContents?: Array<string | undefined>;
     /** Counts each typing indicator the bot sends. */
     typing?: { count: number };
     /** The message each text reply is threaded under, in send order. */
@@ -49,7 +51,8 @@ export function fakeDiscord(
       if (options.typing) options.typing.count += 1;
       return Promise.resolve();
     },
-    sendImages(channelId, { images, replyToMessageId: replyTo }) {
+    sendImages(channelId, { images, replyToMessageId: replyTo, content }) {
+      options.imageContents?.push(content);
       for (const { filename, altText } of images) {
         options.images?.push({ channelId, filename, altText, replyTo });
       }

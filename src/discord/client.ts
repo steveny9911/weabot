@@ -61,10 +61,10 @@ export interface DiscordClient {
   /** Shows "Haru is typing…" for about 10 s, or until Haru posts. Best effort: never throws. */
   sendTyping(channelId: string): Promise<void>;
 
-  /** Replies to a message with up to 10 images in one message, each with its own `altText`. */
+  /** Replies to a message with up to 10 images in one message, each with its own `altText`, and some text. */
   sendImages(
     channelId: string,
-    upload: { images: ImageUpload[]; replyToMessageId: string },
+    upload: { images: ImageUpload[]; replyToMessageId: string; content?: string },
   ): Promise<SendResult>;
 
   /** Times a member out for `seconds`; needs Timeout Members. */
@@ -176,12 +176,13 @@ export function createDiscordClient(token: string): DiscordClient {
       }
     },
 
-    sendImages: (channelId, { images, replyToMessageId }) =>
+    sendImages: (channelId, { images, replyToMessageId, content }) =>
       write("upload", () => {
         const form = new FormData();
         form.append(
           "payload_json",
           JSON.stringify({
+            ...(content ? { content } : {}),
             // The reply pings the author, as a normal Discord reply does.
             message_reference: { message_id: replyToMessageId, fail_if_not_exists: false },
             attachments: images.map(({ filename, altText }, id) => ({

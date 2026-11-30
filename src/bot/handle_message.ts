@@ -249,8 +249,9 @@ async function gacha(deps: BotDependencies, message: IncomingMessage): Promise<v
 }
 
 /**
- * Replies to the pull image with every 6★'s full-body art in one message: links that Discord shows
- * as images, or uploads if `gacha.art_links` is off. Skips it if none could be fetched or sent.
+ * Replies to the pull image with every 6★'s full-body art and what it says when pulled, in one
+ * message. The art is links that Discord shows as images, or uploads if `gacha.art_links` is off;
+ * the lines are left out if `gacha.voice_lines` is off. Skips it if there is nothing to send.
  */
 async function sendSixStarArt(
   { discord, config }: BotDependencies,
@@ -259,16 +260,38 @@ async function sendSixStarArt(
   sixStars: SixStar[],
   replyToMessageId: string,
 ): Promise<void> {
-  const typing = () => discord.sendTyping(channelId);
+  const { artLinks, voiceLines } = config.gacha;
+  const [links, images, voices] = await withTyping(
+    () => discord.sendTyping(channelId),
+    () =>
+      Promise.all([
+        artLinks ? gachaService.artLinks(sixStars) : [],
+        artLinks ? [] : gachaService.arts(sixStars),
+        voiceLines ? gachaService.voiceLines(sixStars) : [],
+      ]),
+  );
+  const content = sixStars
+    .map(({ id, nameEn }) => {
+      const voice = voices.find((line) => line.id === id);
+      return [
+        voice && `**${nameEn}** — "${voice.text}"`,
+        links.find((link) => link.id === id)?.url,
+        // Angle brackets keep Discord from previewing the audio link.
+        voice && `[🔊 Voice](<${voice.url}>)`,
+      ]
+        .filter(Boolean)
+        .join("\n");
+    })
+    .filter(Boolean)
+    .join("\n\n");
+
   let sent;
-  if (config.gacha.artLinks) {
-    const links = await withTyping(typing, () => gachaService.artLinks(sixStars));
-    if (links.length === 0) return;
-    sent = await discord.sendMessage(channelId, links.join("\n"), { replyTo: replyToMessageId });
+  if (images.length > 0) {
+    sent = await discord.sendImages(channelId, { images, replyToMessageId, content });
+  } else if (content) {
+    sent = await discord.sendMessage(channelId, content, { replyTo: replyToMessageId });
   } else {
-    const images = await withTyping(typing, () => gachaService.arts(sixStars));
-    if (images.length === 0) return;
-    sent = await discord.sendImages(channelId, { images, replyToMessageId });
+    return;
   }
   if (!sent.ok) log.error("gacha", "Could not send the 6★ art", { channelId, error: sent.error });
 }
