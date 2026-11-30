@@ -259,7 +259,7 @@ const voice = (star: SixStar, text: string): GachaVoiceLine => ({
   url: `https://voice/${star.id}.mp3`,
 });
 
-test("\\gacha puts each 6★'s name, line, art link and hidden voice link in one message", async () => {
+test("\\gacha puts each 6★'s name, line, art link and voice link in one message", async () => {
   const amiya: SixStar = { id: "char_002_amiya", name: "阿米娅", nameEn: "Amiya" };
   const state = setup({
     result: withSixStars([exusiai, amiya]),
@@ -272,16 +272,14 @@ test("\\gacha puts each 6★'s name, line, art link and hidden voice link in one
   });
   await handleMessage(mention("<@12345> \\gacha"), state.deps);
   expect(state.sent).toStrictEqual([
-    '**Exusiai** — "Hello"\nhttps://art/1.png\n[🔊 Voice](<https://voice/char_103_angel.mp3>)\n\nhttps://art/2.png',
+    '**Exusiai** — "Hello"\nhttps://art/1.png\n🔊 https://voice/char_103_angel.mp3\n\nhttps://art/2.png',
   ]);
 });
 
 test("\\gacha still sends the voice line when the art could not be fetched", async () => {
   const state = setup({ result: withSixStars([exusiai]), voices: [voice(exusiai, "Hello")] });
   await handleMessage(mention("<@12345> \\gacha"), state.deps);
-  expect(state.sent).toStrictEqual([
-    '**Exusiai** — "Hello"\n[🔊 Voice](<https://voice/char_103_angel.mp3>)',
-  ]);
+  expect(state.sent).toStrictEqual(['**Exusiai** — "Hello"\n🔊 https://voice/char_103_angel.mp3']);
 });
 
 test("\\gacha with art_links off uploads the art with the voice line as its text", async () => {
@@ -298,7 +296,7 @@ test("\\gacha with art_links off uploads the art with the voice line as its text
   ]);
   expect(state.contents).toStrictEqual([
     undefined,
-    '**Exusiai** — "Hello"\n[🔊 Voice](<https://voice/char_103_angel.mp3>)',
+    '**Exusiai** — "Hello"\n🔊 https://voice/char_103_angel.mp3',
   ]);
   expect(state.sent).toStrictEqual([]);
 });

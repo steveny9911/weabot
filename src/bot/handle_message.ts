@@ -276,8 +276,7 @@ async function sendSixStarArt(
       return [
         voice && `**${nameEn}** — "${voice.text}"`,
         links.find((link) => link.id === id)?.url,
-        // Angle brackets keep Discord from previewing the audio link.
-        voice && `[🔊 Voice](<${voice.url}>)`,
+        voice && `🔊 ${voice.url}`,
       ]
         .filter(Boolean)
         .join("\n");
