@@ -296,7 +296,8 @@ async function sendSixStarArt(
 function sixStarText(nameEn: string, art?: string, voice?: GachaVoiceLine): string {
   if (!art && !voice) return "";
   // Masked links: Discord previews the art and plays the audio, and hides the URLs.
-  const title = [art ? `[${nameEn}](${art})` : nameEn, voice && `[Voice](${voice.url})`]
+  const name = `★★★${nameEn}★★★`;
+  const title = [art ? `[${name}](${art})` : name, voice && `[Voice](${voice.url})`]
     .filter(Boolean)
     .join(" ");
   return voice ? `${title}\n*"${voice.text}"*` : title;

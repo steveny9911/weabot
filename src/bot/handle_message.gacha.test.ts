@@ -193,7 +193,10 @@ test("\\gacha replies to the pull image with one message of art link per 6★, i
   await handleMessage(mention("<@12345> \\gacha"), state.deps);
   expect(state.artRequests).toStrictEqual([[exusiai, amiya]]);
   expect(state.images.map((i) => i.filename)).toStrictEqual(["gacha.webp"]);
-  expect(state.sent).toStrictEqual(["[Exusiai](https://art/1.png)", "[Amiya](https://art/2.png)"]);
+  expect(state.sent).toStrictEqual([
+    "[★★★Exusiai★★★](https://art/1.png)",
+    "[★★★Amiya★★★](https://art/2.png)",
+  ]);
   expect(state.replyTos).toStrictEqual(["pull-msg", "pull-msg"]);
 });
 
@@ -272,8 +275,8 @@ test("\\gacha puts each 6★'s name, art link, voice link and line in one reply 
   });
   await handleMessage(mention("<@12345> \\gacha"), state.deps);
   expect(state.sent).toStrictEqual([
-    '[Exusiai](https://art/1.png) [Voice](https://voice/char_103_angel.mp3)\n*"Hello"*',
-    "[Amiya](https://art/2.png)",
+    '[★★★Exusiai★★★](https://art/1.png) [Voice](https://voice/char_103_angel.mp3)\n*"Hello"*',
+    "[★★★Amiya★★★](https://art/2.png)",
   ]);
 });
 
@@ -281,7 +284,7 @@ test("\\gacha still sends the voice line when the art could not be fetched", asy
   const state = setup({ result: withSixStars([exusiai]), voices: [voice(exusiai, "Hello")] });
   await handleMessage(mention("<@12345> \\gacha"), state.deps);
   expect(state.sent).toStrictEqual([
-    'Exusiai [Voice](https://voice/char_103_angel.mp3)\n*"Hello"*',
+    '★★★Exusiai★★★ [Voice](https://voice/char_103_angel.mp3)\n*"Hello"*',
   ]);
 });
 
@@ -299,7 +302,7 @@ test("\\gacha with art_links off uploads the art with the voice line as its text
   ]);
   expect(state.contents).toStrictEqual([
     undefined,
-    'Exusiai [Voice](https://voice/char_103_angel.mp3)\n*"Hello"*',
+    '★★★Exusiai★★★ [Voice](https://voice/char_103_angel.mp3)\n*"Hello"*',
   ]);
   expect(state.sent).toStrictEqual([]);
 });
@@ -312,5 +315,5 @@ test("\\gacha with voice_lines off sends no voice line", async () => {
     config: { gacha: { voiceLines: false } },
   });
   await handleMessage(mention("<@12345> \\gacha"), state.deps);
-  expect(state.sent).toStrictEqual(["[Exusiai](https://art/1.png)"]);
+  expect(state.sent).toStrictEqual(["[★★★Exusiai★★★](https://art/1.png)"]);
 });
