@@ -8,8 +8,10 @@ import type { LandmineService } from "../features/landmine.ts";
 import type { ReportPeriod } from "../features/landmine_report.ts";
 import {
   GACHA_FILENAME,
+  gachaArtFilename,
   type GachaResult,
   type GachaService,
+  type GachaVoiceLine,
   type SixStar,
 } from "../features/gacha.ts";
 import { formatNumber, revealFrames, type RngService } from "../features/rng.ts";
@@ -249,9 +251,9 @@ async function gacha(deps: BotDependencies, message: IncomingMessage): Promise<v
 }
 
 /**
- * Replies to the pull image with every 6★'s full-body art and what it says when pulled, in one
- * message. The art is links that Discord shows as images, or uploads if `gacha.art_links` is off;
- * the lines are left out if `gacha.voice_lines` is off. Skips it if there is nothing to send.
+ * Replies to the pull image once per 6★, in order, with its full-body art and what it says when
+ * pulled. The art is a link that Discord shows as an image, or an upload if `gacha.art_links` is
+ * off; the line is left out if `gacha.voice_lines` is off. A 6★ with nothing to show is skipped.
  */
 async function sendSixStarArt(
   { discord, config }: BotDependencies,
@@ -270,29 +272,34 @@ async function sendSixStarArt(
         voiceLines ? gachaService.voiceLines(sixStars) : [],
       ]),
   );
-  const content = sixStars
-    .map(({ id, nameEn }) => {
-      const voice = voices.find((line) => line.id === id);
-      return [
-        voice && `**${nameEn}** — "${voice.text}"`,
-        links.find((link) => link.id === id)?.url,
-        voice && `🔊 ${voice.url}`,
-      ]
-        .filter(Boolean)
-        .join("\n");
-    })
-    .filter(Boolean)
-    .join("\n\n");
+  for (const { id, nameEn } of sixStars) {
+    const art = links.find((link) => link.id === id)?.url;
+    const voice = voices.find((line) => line.id === id);
+    const image = images.find((upload) => upload.filename === gachaArtFilename(id));
+    const content = sixStarText(nameEn, art, voice);
 
-  let sent;
-  if (images.length > 0) {
-    sent = await discord.sendImages(channelId, { images, replyToMessageId, content });
-  } else if (content) {
-    sent = await discord.sendMessage(channelId, content, { replyTo: replyToMessageId });
-  } else {
-    return;
+    let sent;
+    if (image) {
+      sent = await discord.sendImages(channelId, { images: [image], replyToMessageId, content });
+    } else if (content) {
+      sent = await discord.sendMessage(channelId, content, { replyTo: replyToMessageId });
+    } else {
+      continue;
+    }
+    if (!sent.ok) {
+      log.error("gacha", "Could not send the 6★ art", { operatorId: id, error: sent.error });
+    }
   }
-  if (!sent.ok) log.error("gacha", "Could not send the 6★ art", { channelId, error: sent.error });
+}
+
+/** The name linked to its art and a link to the audio, then the line; empty if there is neither. */
+function sixStarText(nameEn: string, art?: string, voice?: GachaVoiceLine): string {
+  if (!art && !voice) return "";
+  // Masked links: Discord previews the art and plays the audio, and hides the URLs.
+  const title = [art ? `[${nameEn}](${art})` : nameEn, voice && `[Voice](${voice.url})`]
+    .filter(Boolean)
+    .join(" ");
+  return voice ? `${title}\n*"${voice.text}"*` : title;
 }
 
 /** Replies to \\rng with the user's number for the day; a new one is revealed a digit at a time. */
