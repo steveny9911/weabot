@@ -179,7 +179,7 @@ const withSixStars = (sixStars: SixStar[]): GachaResult => ({
   sixStars,
 });
 
-test("\\gacha replies to the pull image with the links of every 6★ in one message, and nothing else", async () => {
+test("\\gacha replies to the pull image with one message of art link per 6★, in order, and nothing else", async () => {
   const amiya: SixStar = { id: "char_002_amiya", name: "阿米娅", nameEn: "Amiya" };
   const state = setup({
     result: withSixStars([exusiai, amiya]),
@@ -193,11 +193,14 @@ test("\\gacha replies to the pull image with the links of every 6★ in one mess
   await handleMessage(mention("<@12345> \\gacha"), state.deps);
   expect(state.artRequests).toStrictEqual([[exusiai, amiya]]);
   expect(state.images.map((i) => i.filename)).toStrictEqual(["gacha.webp"]);
-  expect(state.sent).toStrictEqual(["https://art/1.png\n\nhttps://art/2.png"]);
-  expect(state.replyTos).toStrictEqual(["pull-msg"]);
+  expect(state.sent).toStrictEqual([
+    "[★★★Exusiai★★★](https://art/1.png)",
+    "[★★★Amiya★★★](https://art/2.png)",
+  ]);
+  expect(state.replyTos).toStrictEqual(["pull-msg", "pull-msg"]);
 });
 
-test("\\gacha with art_links off uploads the art of every 6★ in one follow-up", async () => {
+test("\\gacha with art_links off uploads the art of each 6★ in its own reply", async () => {
   const amiya: SixStar = { id: "char_002_amiya", name: "阿米娅", nameEn: "Amiya" };
   const state = setup({
     result: withSixStars([exusiai, amiya]),
@@ -259,7 +262,7 @@ const voice = (star: SixStar, text: string): GachaVoiceLine => ({
   url: `https://voice/${star.id}.mp3`,
 });
 
-test("\\gacha puts each 6★'s name, line, art link and voice link in one message", async () => {
+test("\\gacha puts each 6★'s name, art link, voice link and line in one reply each", async () => {
   const amiya: SixStar = { id: "char_002_amiya", name: "阿米娅", nameEn: "Amiya" };
   const state = setup({
     result: withSixStars([exusiai, amiya]),
@@ -272,14 +275,17 @@ test("\\gacha puts each 6★'s name, line, art link and voice link in one messag
   });
   await handleMessage(mention("<@12345> \\gacha"), state.deps);
   expect(state.sent).toStrictEqual([
-    '**Exusiai** — "Hello"\nhttps://art/1.png\n🔊 https://voice/char_103_angel.mp3\n\nhttps://art/2.png',
+    '[★★★Exusiai★★★](https://art/1.png) [Voice](https://voice/char_103_angel.mp3)\n*"Hello"*',
+    "[★★★Amiya★★★](https://art/2.png)",
   ]);
 });
 
 test("\\gacha still sends the voice line when the art could not be fetched", async () => {
   const state = setup({ result: withSixStars([exusiai]), voices: [voice(exusiai, "Hello")] });
   await handleMessage(mention("<@12345> \\gacha"), state.deps);
-  expect(state.sent).toStrictEqual(['**Exusiai** — "Hello"\n🔊 https://voice/char_103_angel.mp3']);
+  expect(state.sent).toStrictEqual([
+    '★★★Exusiai★★★ [Voice](https://voice/char_103_angel.mp3)\n*"Hello"*',
+  ]);
 });
 
 test("\\gacha with art_links off uploads the art with the voice line as its text", async () => {
@@ -296,7 +302,7 @@ test("\\gacha with art_links off uploads the art with the voice line as its text
   ]);
   expect(state.contents).toStrictEqual([
     undefined,
-    '**Exusiai** — "Hello"\n🔊 https://voice/char_103_angel.mp3',
+    '★★★Exusiai★★★ [Voice](https://voice/char_103_angel.mp3)\n*"Hello"*',
   ]);
   expect(state.sent).toStrictEqual([]);
 });
@@ -309,5 +315,5 @@ test("\\gacha with voice_lines off sends no voice line", async () => {
     config: { gacha: { voiceLines: false } },
   });
   await handleMessage(mention("<@12345> \\gacha"), state.deps);
-  expect(state.sent).toStrictEqual(["https://art/1.png"]);
+  expect(state.sent).toStrictEqual(["[★★★Exusiai★★★](https://art/1.png)"]);
 });
