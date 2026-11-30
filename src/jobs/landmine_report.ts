@@ -1,4 +1,4 @@
-/** Posts the landmine leaderboard to the landmine report channels. */
+/** Posts the leaderboard of the last calendar week or month to the landmine report channels. */
 import type { LandmineService } from "../features/landmine.ts";
 import type { ReportPeriod } from "../features/landmine_report.ts";
 import { type ChannelPost, type JobDeps, postToChannels } from "./channel_posts.ts";
@@ -14,7 +14,7 @@ export async function postLandmineReport(
     log.debug("landmine", `Skipped the ${label} because landmines are disabled`);
     return [];
   }
-  const report = landmines.report(period);
+  const report = landmines.report(period, "last");
   return await postToChannels(
     discord,
     config.landmine.reportChannelIds,

@@ -7,8 +7,8 @@ export function createLandmineQueries(db: Database) {
      RETURNING remaining`,
   );
   const give = db.query(`UPDATE landmines SET remaining = remaining + 1 WHERE id = 1`);
-  const ranked = db.query<{ userId: string; steps: number }, [number]>(
-    `SELECT user_id AS userId, COUNT(*) AS steps FROM landmine_steps WHERE stepped_at >= ?
+  const ranked = db.query<{ userId: string; steps: number }, [number, number]>(
+    `SELECT user_id AS userId, COUNT(*) AS steps FROM landmine_steps WHERE stepped_at >= ? AND stepped_at < ?
      GROUP BY user_id ORDER BY steps DESC, user_id`,
   );
   const left = db.query<{ remaining: number }, []>(`SELECT remaining FROM landmines WHERE id = 1`);
@@ -27,9 +27,9 @@ export function createLandmineQueries(db: Database) {
     remaining(): number {
       return left.get()?.remaining ?? 0;
     },
-    /** Everyone who stepped on a landmine at or after `since` (epoch time), most steps first. */
-    stepsSince(since: number): Array<{ userId: string; steps: number }> {
-      return ranked.all(since);
+    /** Everyone who stepped on a landmine from `start` up to, not including, `end` (epoch time), most steps first. */
+    stepsBetween(start: number, end: number): Array<{ userId: string; steps: number }> {
+      return ranked.all(start, end);
     },
     /** Remembers that this user stepped on a landmine just now. */
     recordStep(userId: string): void {

@@ -242,16 +242,24 @@ test("Haru can step on a landmine, is not timed out, and its announcement never 
   expect(on.sent).toHaveLength(2);
 });
 
-test("the report covers recent steps, left out older ones, and shows the landmines left", () => {
+test("the report covers the calendar week asked for, and shows the landmines left", () => {
   const { db, service } = setup();
   const add = db.query("INSERT INTO landmine_steps (user_id, stepped_at) VALUES (?, ?)");
-  const now = Date.parse("2026-11-08T06:00:00Z");
-  add.run("recent", now - 86_400_000);
-  add.run("old", now - 8 * 86_400_000);
-  const week = service.report("week", now).embeds[0].description;
-  expect(week).toContain("<@recent>");
-  expect(week).not.toContain("<@old>");
-  expect(week).toContain("100,000");
-  expect(service.report("month", now).embeds[0].description).toContain("<@old>");
+  // Sunday 06:00: the week that ended at midnight is Nov 22-28.
+  const now = Date.parse("2026-11-29T06:00:00Z");
+  add.run("last", Date.parse("2026-11-28T23:59:00Z"));
+  add.run("first", Date.parse("2026-11-22T00:00:00Z"));
+  add.run("earlier", Date.parse("2026-11-21T23:59:00Z"));
+  add.run("now", Date.parse("2026-11-29T01:00:00Z"));
+  const last = service.report("week", "last", now).embeds[0].description;
+  expect(last).toContain("<@last>");
+  expect(last).toContain("<@first>");
+  expect(last).not.toContain("<@earlier>");
+  expect(last).not.toContain("<@now>");
+  expect(last).toContain("100,000");
+  const current = service.report("week", "this", now).embeds[0].description;
+  expect(current).toContain("<@now>");
+  expect(current).not.toContain("<@last>");
+  expect(service.report("month", "this", now).embeds[0].description).toContain("<@earlier>");
   db.close();
 });

@@ -58,7 +58,7 @@ export function isRngCommand(content: string): boolean {
   return /^\\rng\b/i.test(stripMentions(content));
 }
 
-/** `@Haru \\landmines` (the last week) or `@Haru \\landmines month`; null for anything else. */
+/** `@Haru \\landmines` (this week) or `@Haru \\landmines month`; null for anything else. */
 export function parseLandmineReportCommand(content: string): ReportPeriod | null {
   const [command, period] = stripMentions(content).trim().toLowerCase().split(/\s+/);
   if (command !== "\\landmines") return null;

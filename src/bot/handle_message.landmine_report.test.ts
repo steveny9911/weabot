@@ -45,7 +45,7 @@ const mention = (content: string) => ({
   timestamp: "2026-03-01T12:00:00.000Z",
 });
 
-test("\\landmines is the last week, \\landmines month is the last month, other text is not it", () => {
+test("\\landmines is this week, \\landmines month is this month, other text is not it", () => {
   expect(parseLandmineReportCommand("<@12345> \\landmines")).toBe("week");
   expect(parseLandmineReportCommand("\\LANDMINES  Month")).toBe("month");
   expect(parseLandmineReportCommand("\\landmines week")).toBe("week");

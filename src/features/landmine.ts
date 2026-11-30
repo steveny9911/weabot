@@ -4,15 +4,20 @@ import { formatTime, isCommand } from "../bot/commands.ts";
 import { isActiveIn } from "../feature_config.ts";
 import type { DiscordClient } from "../discord/client.ts";
 import type { createLandmineQueries } from "../db/landmines.ts";
-import { buildLandmineReport, reportStart, type ReportPeriod } from "./landmine_report.ts";
+import {
+  buildLandmineReport,
+  reportRange,
+  type ReportPeriod,
+  type ReportWhich,
+} from "./landmine_report.ts";
 import type { EmbedMessagePayload } from "./stats.ts";
 import { log } from "../app/log.ts";
 
 export interface LandmineService {
   /** Rolls one message; on a landmine announces it, and times the author out if enabled. Never throws. */
   step(message: Record<string, unknown>): Promise<void>;
-  /** The leaderboard of the last week or month, up to `now`. */
-  report(period: ReportPeriod, now?: number): EmbedMessagePayload;
+  /** The leaderboard of this calendar week or month so far, or of the last one that ended. */
+  report(period: ReportPeriod, which: ReportWhich, now?: number): EmbedMessagePayload;
 }
 
 export interface LandmineDependencies {
@@ -31,10 +36,13 @@ export function createLandmineService(deps: LandmineDependencies): LandmineServi
   const { config, mines, discord, random = Math.random } = deps;
 
   return {
-    report(period, now = Date.now()) {
+    report(period, which, now = Date.now()) {
+      const range = reportRange(period, which, now);
       return buildLandmineReport(
         period,
-        mines.stepsSince(reportStart(period, now)),
+        which,
+        range,
+        mines.stepsBetween(range.start, range.end),
         mines.remaining(),
       );
     },
