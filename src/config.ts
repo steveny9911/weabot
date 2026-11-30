@@ -68,6 +68,8 @@ export interface AppConfig {
     timeoutSeconds: number;
     /** Pulls that may wait or draw at once; more are refused as busy. */
     queueSize: number;
+    /** Whether a 6★'s art is sent as a link Discord previews, not as an uploaded image. */
+    artLinks: boolean;
   };
   /** The \rng command. */
   rng: FeatureConfig & {
@@ -160,6 +162,7 @@ export interface ConfigFile {
     cooldown_seconds?: number;
     timeout_seconds?: number;
     queue_size?: number;
+    art_links?: boolean;
   };
   rng?: ReactiveFeatureFile & { digits?: number; digit_delay_seconds?: number };
   discord_actions?: ReactiveFeatureFile & { guild_ids?: string[] };
@@ -312,6 +315,7 @@ export function loadConfig(file: ConfigFile = fileConfig): AppConfig {
       cooldownSeconds: positive("gacha.cooldown_seconds", gacha?.cooldown_seconds, 10),
       timeoutSeconds: positive("gacha.timeout_seconds", gacha?.timeout_seconds, 30),
       queueSize: positive("gacha.queue_size", gacha?.queue_size, 8),
+      artLinks: gacha?.art_links ?? true,
     },
     rng: {
       ...reactiveFeature("rng", rng),

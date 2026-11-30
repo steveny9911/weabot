@@ -48,7 +48,7 @@ function defaults(): AppConfig {
     webSearch: { enabled: false, channelIds: "all", apiKey: undefined, maxResults: 3 },
     linkOpen: feature(),
     tweetRead: feature(),
-    gacha: { ...feature(), cooldownSeconds: 10, timeoutSeconds: 30, queueSize: 8 },
+    gacha: { ...feature(), cooldownSeconds: 10, timeoutSeconds: 30, queueSize: 8, artLinks: true },
     rng: { ...feature(), digits: 6, digitDelaySeconds: 1 },
     discordActions: { enabled: false, channelIds: "all", guildIds: [] },
     moodPoll: { enabled: true, channelIds: channels() },

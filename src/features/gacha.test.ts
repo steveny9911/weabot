@@ -330,3 +330,22 @@ test("an art that fails or stalls is left out, and the art already fetched is ke
   expect(found.map((a) => a.filename)).toStrictEqual(["gacha-art-char_002_amiya.webp"]);
   expect(logged).toHaveBeenCalledTimes(2); // the failure and the timeout
 });
+
+test("artLinks asks only for the links, in order, and leaves out one that fails", async () => {
+  const calls: unknown[] = [];
+  const gacha = createGachaService({
+    cacheDir: "/cache",
+    pity: freshPity(),
+    getArtUrl: (id, options) => {
+      calls.push([id, options]);
+      return id === exusiai.id
+        ? Promise.reject(new Error("404"))
+        : Promise.resolve({ url: `https://art/${id}.png` });
+    },
+  });
+  expect(await gacha.artLinks([exusiai, amiya])).toStrictEqual(["https://art/char_002_amiya.png"]);
+  expect(calls).toStrictEqual([
+    ["char_103_angel", { cacheDir: "/cache" }],
+    ["char_002_amiya", { cacheDir: "/cache" }],
+  ]);
+});
