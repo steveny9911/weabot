@@ -37,7 +37,7 @@ test("a recorded step keeps who stepped and when", () => {
   expect(rows[0].stepped_at).toBeGreaterThanOrEqual(before);
 });
 
-test("steps since a time are counted per user, most first, and older steps are left out", () => {
+test("steps in a time range are counted per user, most first, and steps outside it are left out", () => {
   using db = openDatabase(":memory:");
   const mines = createLandmineQueries(db);
   const add = db.query("INSERT INTO landmine_steps (user_id, stepped_at) VALUES (?, ?)");
@@ -53,13 +53,13 @@ test("steps since a time are counted per user, most first, and older steps are l
   ] as const) {
     add.run(user, time);
   }
-  expect(mines.stepsSince(100)).toStrictEqual([
+  expect(mines.stepsBetween(100, 401)).toStrictEqual([
     { userId: "b", steps: 3 },
     { userId: "a", steps: 2 },
     { userId: "d", steps: 1 },
     { userId: "e", steps: 1 },
   ]);
-  expect(mines.stepsSince(1_000)).toStrictEqual([]);
+  expect(mines.stepsBetween(1_000, 2_000)).toStrictEqual([]);
 });
 
 test("the landmines remaining are readable without using one up", () => {

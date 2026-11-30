@@ -148,7 +148,10 @@ test("the Poll Result Collection job asks storage for expired polls", async () =
 test("the landmine report jobs post the weekly and the monthly report", async () => {
   const periods: string[] = [];
   const landmines = {
-    report: (period: string) => (periods.push(period), { embeds: [{ title: period }] }),
+    report: (period: string, which: string) => (
+      periods.push(`${which} ${period}`),
+      { embeds: [{ title: period }] }
+    ),
   } as unknown as LandmineService;
   const jobs = register({}, undefined, landmines);
   const log = spyOn(console, "log").mockImplementation(() => {});
@@ -158,5 +161,5 @@ test("the landmine report jobs post the weekly and the monthly report", async ()
   } finally {
     log.mockRestore();
   }
-  expect(periods).toStrictEqual(["week", "month"]);
+  expect(periods).toStrictEqual(["last week", "last month"]);
 });

@@ -194,7 +194,7 @@ export async function handleMessage(
   );
 }
 
-/** Posts the landmine leaderboard of the last week or month. */
+/** Posts the landmine leaderboard of this calendar week or month so far. */
 async function landmineReport(
   deps: BotDependencies,
   { channelId, id }: IncomingMessage,
@@ -207,7 +207,7 @@ async function landmineReport(
     });
     return;
   }
-  const response = await discord.postMessage(channelId, landmineService.report(period));
+  const response = await discord.postMessage(channelId, landmineService.report(period, "this"));
   if (response.ok) await response.body?.cancel();
   else {
     log.error("landmine", "Could not post the report", { channelId, body: await response.text() });
