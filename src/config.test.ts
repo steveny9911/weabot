@@ -95,6 +95,7 @@ test("an empty config.yaml gives the defaults", () => {
     cooldownSeconds: 10,
     timeoutSeconds: 30,
     queueSize: 8,
+    artLinks: true,
   });
   expect(config.rng).toStrictEqual({
     enabled: true,
@@ -145,7 +146,7 @@ ai_chat: { enabled: false, channel_ids: ["chan-4"] }
 web_search: { enabled: true, max_results: 5, channel_ids: all }
 tweet_read: { enabled: false }
 link_open: { channel_ids: ["chan-9"] }
-gacha: { enabled: false, channel_ids: ["chan-7"], cooldown_seconds: 5, timeout_seconds: 45, queue_size: 12 }
+gacha: { enabled: false, channel_ids: ["chan-7"], cooldown_seconds: 5, timeout_seconds: 45, queue_size: 12, art_links: false }
 rng: { channel_ids: ["chan-8"], digits: 4, digit_delay_seconds: 0 }
 discord_actions: { enabled: false, guild_ids: ["guild-1"] }
 mood_poll: { enabled: false, channel_ids: ["chan-2"] }
@@ -197,6 +198,7 @@ landmine:
     cooldownSeconds: 5,
     timeoutSeconds: 45,
     queueSize: 12,
+    artLinks: false,
   });
   expect(config.rng).toStrictEqual({
     enabled: true,

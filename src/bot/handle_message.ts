@@ -244,25 +244,32 @@ async function gacha(deps: BotDependencies, message: IncomingMessage): Promise<v
   }
   // The pull is done and its pity saved; a missing follow-up costs the user nothing.
   if (result.sixStars.length > 0) {
-    await sendSixStarArt(discord, gachaService, channelId, result.sixStars, sent.id ?? id);
+    await sendSixStarArt(deps, gachaService, channelId, result.sixStars, sent.id ?? id);
   }
 }
 
-/** Replies to the pull image with every 6★'s full art in one message; skips it if none could be fetched or sent. */
+/**
+ * Replies to the pull image with every 6★'s full-body art in one message: links that Discord shows
+ * as images, or uploads if `gacha.art_links` is off. Skips it if none could be fetched or sent.
+ */
 async function sendSixStarArt(
-  discord: DiscordClient,
+  { discord, config }: BotDependencies,
   gachaService: GachaService,
   channelId: string,
   sixStars: SixStar[],
   replyToMessageId: string,
 ): Promise<void> {
-  const images = await withTyping(
-    () => discord.sendTyping(channelId),
-    () => gachaService.arts(sixStars),
-  );
-  if (images.length === 0) return;
-
-  const sent = await discord.sendImages(channelId, { images, replyToMessageId });
+  const typing = () => discord.sendTyping(channelId);
+  let sent;
+  if (config.gacha.artLinks) {
+    const links = await withTyping(typing, () => gachaService.artLinks(sixStars));
+    if (links.length === 0) return;
+    sent = await discord.sendMessage(channelId, links.join("\n"), { replyTo: replyToMessageId });
+  } else {
+    const images = await withTyping(typing, () => gachaService.arts(sixStars));
+    if (images.length === 0) return;
+    sent = await discord.sendImages(channelId, { images, replyToMessageId });
+  }
   if (!sent.ok) log.error("gacha", "Could not send the 6★ art", { channelId, error: sent.error });
 }
 

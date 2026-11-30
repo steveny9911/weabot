@@ -6,7 +6,7 @@
       "name": "weabot",
       "dependencies": {
         "@google/genai": "3.6.1",
-        "arknights-gacha-result-generator": "github:steveny9911/arknights-gacha-result-generator#3ca84a2acbd355f8e6684a32d3e01c385b263feb",
+        "arknights-gacha-result-generator": "github:steveny9911/arknights-gacha-result-generator#834e7d033727bad840f41bfe7b219f8de8711519",
       },
       "devDependencies": {
         "@types/bun": "~1.4.5",
@@ -98,7 +98,7 @@
 
     "agent-base": ["agent-base@7.1.4", "", {}, "sha512-MnA+YT8fwfJPgBx3m60MNqakm30XOkyIoH1y6huTQvC0PwZG7ki8NacLBcrPbNoo8vEZy7Jpuk7+jMO+CUovTQ=="],
 
-    "arknights-gacha-result-generator": ["arknights-gacha-result-generator@github:steveny9911/arknights-gacha-result-generator#3ca84a2", { "dependencies": { "sharp": "^0.35.5" }, "bin": { "ak-gacha": "./src/cli.ts" } }, "steveny9911-arknights-gacha-result-generator-3ca84a2", "sha512-zFaNyBpcj+PpawiZEe0jBjFCakvXTmAb7LN0Y4scRCE1tYYSHOnn/1Qe7Yk5eqDxiLHY8I6WaN2TQw/ttHJHrA=="],
+    "arknights-gacha-result-generator": ["arknights-gacha-result-generator@github:steveny9911/arknights-gacha-result-generator#834e7d0", { "dependencies": { "sharp": "^0.35.5" }, "bin": { "ak-gacha": "./src/cli.ts" } }, "steveny9911-arknights-gacha-result-generator-834e7d0", "sha512-Z/AosP0sm+XStGeWQBh2Qbvp8aN190xzqG+GU50rKJfVtzCRZoZUIAWSmduDid/24atuED4VoJ2PunImGJk3VQ=="],
 
     "base64-js": ["base64-js@1.5.1", "", {}, "sha512-AKpaYlHn8t4SVbOHCy+b5+KKgvR4vrsD8vbvrbiQJps7fKDTkjkDry6ji0rUJjC0kzbNePLwzxq8iypo41qeWA=="],
 

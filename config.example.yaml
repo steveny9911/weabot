@@ -134,6 +134,9 @@ gacha:
   # Pulls that may wait or draw at once, across all users. Renders run one at a time, so a pull at
   # the back waits about this many renders (around 2 seconds each); more are told to try again.
   queue_size: 8
+  # How a pull's 6★ art is sent. true: a link to the original full-size PNG, which Discord previews,
+  # so nothing is uploaded. false: an uploaded half-size WebP (needs Attach Files).
+  art_links: true
 
 # The \rng command: one random number per user per day, shown a digit at a time. It does not use AI.
 # A new day starts at midnight in general.time_zone.
