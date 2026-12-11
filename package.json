@@ -25,7 +25,7 @@
     "@types/bun": "~1.4.5"
   },
   "dependencies": {
-    "@google/genai": "3.6.1",
+    "@google/genai": "3.7.0",
     "arknights-gacha-result-generator": "github:steveny9911/arknights-gacha-result-generator#c5e6a0dfeb3b8373e4c5d56164b19b04a5c5247a"
   }
 }
