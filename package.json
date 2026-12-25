@@ -22,7 +22,7 @@
     "eval:reactions": "bun --env-file=.env scripts/eval/reactions.ts"
   },
   "devDependencies": {
-    "@types/bun": "~1.4.5"
+    "@types/bun": "~1.5.0"
   },
   "dependencies": {
     "@google/genai": "3.6.1",
